@@ -7,7 +7,7 @@
 //! SHA-2 digests, HMAC (RFC 2104), constant-time tag comparison, and HKDF (RFC 5869).
 
 use hkdf::Hkdf;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use subtle::ConstantTimeEq;
 

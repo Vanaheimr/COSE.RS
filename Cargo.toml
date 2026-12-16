@@ -13,17 +13,17 @@ categories = ["cryptography", "encoding"]
 
 [dependencies]
 metrological-cbor = { git = "https://github.com/Vanaheimr/MetrologicalCBOR.RS.git", branch = "main" }
-sha2 = "0.10"
-hmac = "0.12"
-hkdf = "0.12"
-aes-gcm = "0.10"
-aes-kw = "0.2"
-chacha20poly1305 = "0.10"
-ed25519-dalek = { version = "2", default-features = false, features = ["alloc"] }
-x25519-dalek = { version = "2", default-features = false, features = ["static_secrets"] }
+sha2 = "0.11"
+hmac = "0.13"
+hkdf = "0.13"
+aes-gcm = "0.11"
+aes-kw = "0.3"
+chacha20poly1305 = "0.11"
+ed25519-dalek = { version = "3", default-features = false, features = ["alloc"] }
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets"] }
 ed448-goldilocks-plus = { version = "0.18", default-features = false, features = ["alloc", "kex", "signing"] }
 fips204 = { version = "0.5", default-features = false, features = ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87"] }
-num-bigint = { version = "0.4", default-features = false }
+num-bigint = { version = "0.5", default-features = false }
 num-traits = { version = "0.2", default-features = false }
 subtle = { version = "2", default-features = false }
 zeroize = { version = "1", default-features = false, features = ["alloc"] }

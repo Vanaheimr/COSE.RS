@@ -9,7 +9,7 @@
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes128Gcm, Aes256Gcm, AesGcm, Nonce};
-use aes_kw::{KekAes128, KekAes192, KekAes256};
+use aes_kw::{KwAes128, KwAes192, KwAes256};
 use chacha20poly1305::ChaCha20Poly1305;
 
 use crate::errors::{CoseError, Result};
@@ -32,7 +32,9 @@ pub fn aes_gcm_encrypt(
             nonce.len()
         )));
     }
-    let nonce_ref = Nonce::from_slice(nonce);
+    let nonce_val = Nonce::try_from(nonce)
+        .map_err(|_| CoseError::new("Invalid AES-GCM nonce!"))?;
+    let nonce_ref = &nonce_val;
     let payload = Payload {
         msg: plaintext,
         aad,
@@ -69,7 +71,9 @@ pub fn aes_gcm_decrypt(
             nonce.len()
         )));
     }
-    let nonce_ref = Nonce::from_slice(nonce);
+    let nonce_val = Nonce::try_from(nonce)
+        .map_err(|_| CoseError::new("Invalid AES-GCM nonce!"))?;
+    let nonce_ref = &nonce_val;
     let payload = Payload {
         msg: ciphertext,
         aad,
@@ -114,7 +118,9 @@ pub fn chacha_poly_encrypt(
     }
     let cipher = ChaCha20Poly1305::new_from_slice(key)
         .map_err(|_| CoseError::new("Invalid ChaCha20/Poly1305 key!"))?;
-    let nonce_ref = chacha20poly1305::Nonce::from_slice(nonce);
+    let nonce_val = chacha20poly1305::Nonce::try_from(nonce)
+        .map_err(|_| CoseError::new("Invalid ChaCha20/Poly1305 nonce!"))?;
+    let nonce_ref = &nonce_val;
     cipher
         .encrypt(
             nonce_ref,
@@ -147,7 +153,9 @@ pub fn chacha_poly_decrypt(
     }
     let cipher = ChaCha20Poly1305::new_from_slice(key)
         .map_err(|_| CoseError::new("Invalid ChaCha20/Poly1305 key!"))?;
-    let nonce_ref = chacha20poly1305::Nonce::from_slice(nonce);
+    let nonce_val = chacha20poly1305::Nonce::try_from(nonce)
+        .map_err(|_| CoseError::new("Invalid ChaCha20/Poly1305 nonce!"))?;
+    let nonce_ref = &nonce_val;
     Ok(cipher
         .decrypt(
             nonce_ref,
@@ -169,24 +177,24 @@ pub fn aes_key_wrap(kek: &[u8], plaintext_key: &[u8]) -> Result<Vec<u8>> {
     }
     let mut out = vec![0u8; plaintext_key.len() + 8];
     match kek.len() {
-        16 => KekAes128::try_from(kek)
+        16 => KwAes128::new_from_slice(kek)
             .map_err(|_| CoseError::new("Invalid AES-128 KEK!"))?
-            .wrap(plaintext_key, &mut out)
+            .wrap_key(plaintext_key, &mut out)
             .map_err(|_| CoseError::new("AES-128 key wrap failed!"))?,
-        24 => KekAes192::try_from(kek)
+        24 => KwAes192::new_from_slice(kek)
             .map_err(|_| CoseError::new("Invalid AES-192 KEK!"))?
-            .wrap(plaintext_key, &mut out)
+            .wrap_key(plaintext_key, &mut out)
             .map_err(|_| CoseError::new("AES-192 key wrap failed!"))?,
-        32 => KekAes256::try_from(kek)
+        32 => KwAes256::new_from_slice(kek)
             .map_err(|_| CoseError::new("Invalid AES-256 KEK!"))?
-            .wrap(plaintext_key, &mut out)
+            .wrap_key(plaintext_key, &mut out)
             .map_err(|_| CoseError::new("AES-256 key wrap failed!"))?,
         n => {
             return Err(CoseError::new(format!(
                 "AES key wrap requires a 16, 24, or 32-byte KEK, got {n}!"
             )));
         }
-    }
+    };
     Ok(out)
 }
 
@@ -197,9 +205,9 @@ pub fn aes_key_unwrap(kek: &[u8], wrapped: &[u8]) -> Option<Vec<u8>> {
     }
     let mut out = vec![0u8; wrapped.len() - 8];
     let ok = match kek.len() {
-        16 => KekAes128::try_from(kek).ok()?.unwrap(wrapped, &mut out).is_ok(),
-        24 => KekAes192::try_from(kek).ok()?.unwrap(wrapped, &mut out).is_ok(),
-        32 => KekAes256::try_from(kek).ok()?.unwrap(wrapped, &mut out).is_ok(),
+        16 => KwAes128::new_from_slice(kek).ok()?.unwrap_key(wrapped, &mut out).is_ok(),
+        24 => KwAes192::new_from_slice(kek).ok()?.unwrap_key(wrapped, &mut out).is_ok(),
+        32 => KwAes256::new_from_slice(kek).ok()?.unwrap_key(wrapped, &mut out).is_ok(),
         _ => false,
     };
     if ok { Some(out) } else { None }
