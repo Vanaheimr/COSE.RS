@@ -1,0 +1,32 @@
+[package]
+name = "vanaheimr-cose"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+description = "Vanaheimr COSE (RFC 9052 / 9053 / 9338 / 9360 / 9679 / 9964 / 10073) with Brainpool ECDSA, EdDSA, RSA, AES-GCM, ChaCha20/Poly1305, ECDH-ES, X.509, and Post-Quantum ML-DSA & Composite signatures"
+repository = "https://github.com/Vanaheimr/COSE.RS"
+homepage = "https://github.com/Vanaheimr/COSE.RS"
+documentation = "https://github.com/Vanaheimr/COSE.RS#readme"
+keywords = ["cose", "cbor", "pqc", "ml-dsa", "x509"]
+categories = ["cryptography", "encoding"]
+
+[dependencies]
+metrological-cbor = { git = "https://github.com/Vanaheimr/MetrologicalCBOR.RS.git", branch = "main" }
+sha2 = "0.10"
+hmac = "0.12"
+hkdf = "0.12"
+aes-gcm = "0.10"
+aes-kw = "0.2"
+chacha20poly1305 = "0.10"
+ed25519-dalek = { version = "2", default-features = false, features = ["alloc"] }
+x25519-dalek = { version = "2", default-features = false, features = ["static_secrets"] }
+ed448-goldilocks-plus = { version = "0.18", default-features = false, features = ["alloc", "kex", "signing"] }
+fips204 = { version = "0.5", default-features = false, features = ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87"] }
+num-bigint = { version = "0.4", default-features = false }
+num-traits = { version = "0.2", default-features = false }
+subtle = { version = "2", default-features = false }
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+serde_json = "1"
