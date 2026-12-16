@@ -12,7 +12,7 @@ keywords = ["cose", "cbor", "pqc", "ml-dsa", "x509"]
 categories = ["cryptography", "encoding"]
 
 [dependencies]
-metrological-cbor = { git = "https://github.com/Vanaheimr/MetrologicalCBOR.RS.git", branch = "main" }
+metrological-cbor = { git = "https://github.com/Vanaheimr/MetrologicalCBOR.RS.git", branch = "master" }
 sha2 = "0.11"
 hmac = "0.13"
 hkdf = "0.13"
