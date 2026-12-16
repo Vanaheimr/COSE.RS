@@ -2,7 +2,7 @@
 name = "vanaheimr-cose"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "Apache-2.0"
 description = "Vanaheimr COSE (RFC 9052 / 9053 / 9338 / 9360 / 9679 / 9964 / 10073) with Brainpool ECDSA, EdDSA, RSA, AES-GCM, ChaCha20/Poly1305, ECDH-ES, X.509, and Post-Quantum ML-DSA & Composite signatures"
 repository = "https://github.com/Vanaheimr/COSE.RS"

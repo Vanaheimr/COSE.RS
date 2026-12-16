@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Vanaheimr/COSE.RS/actions/workflows/ci.yml/badge.svg)](https://github.com/Vanaheimr/COSE.RS/actions/workflows/ci.yml)
 [![Nightly](https://github.com/Vanaheimr/COSE.RS/actions/workflows/nightly.yml/badge.svg)](https://github.com/Vanaheimr/COSE.RS/actions/workflows/nightly.yml)
-[![Rust](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org/)
+[![Rust](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 Pure-Rust implementation of **CBOR Object Signing and Encryption (COSE)** and **strict DER X.509 certificate chain validation**, built on top of [`metrological-cbor`](https://github.com/Vanaheimr/MetrologicalCBOR.RS).
@@ -59,10 +59,17 @@ assert!(parsed.verify(&pub_key, &VerifyOptions::default()).is_verified());
 # Ok::<(), vanaheimr_cose::CoseError>(())
 ```
 
+## Documentation & Benchmarks
+
+- Full API overview: [docs/api.md](docs/api.md)
+- Standalone golden-vector tests (RFC 9052, RFC 6979, RFC 9338, multi-prime RSA, ML-DSA, Composite, X.509): [tests/golden_vectors.rs](tests/golden_vectors.rs)
+- Throughput benchmark across classical, post-quantum, hybrid, MAC, and AEAD algorithms: [examples/benchmark.rs](examples/benchmark.rs)
+
 ## Development
 
 ```bash
 cargo test --release
+cargo run --release --example benchmark
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
 
