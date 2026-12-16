@@ -18,7 +18,7 @@ hmac = "0.12"
 hkdf = "0.12"
 aes-gcm = "0.10"
 aes-kw = "0.2"
-chacha20poly1305 = "0.10"
+chacha20poly1305 = "0.11"
 ed25519-dalek = { version = "2", default-features = false, features = ["alloc"] }
 x25519-dalek = { version = "2", default-features = false, features = ["static_secrets"] }
 ed448-goldilocks-plus = { version = "0.18", default-features = false, features = ["alloc", "kex", "signing"] }
