@@ -50,9 +50,9 @@ CBOR roundtrips: `key.to_bytes()`, `CoseKey::parse_bytes(&bytes)`.
 - `CoseSign1::sign(payload, &key, &Sign1Options::default())` — signs payload (canonicalizing CBOR payloads by default per RFC 8949 §4.2.1; set `canonicalize_payload: false` to sign raw bytes).
 - `CoseSign1::parse_bytes(&bytes)` — decodes tagged (tag 18) or untagged `COSE_Sign1`.
 - `msg.verify(&pub_key, &VerifyOptions::default())` — returns `Verification::Verified` or `Verification::NotVerified { reason }`.
-- `msg.countersign(&counter_key, &Sign1Options::default())` / `msg.verify_countersignature(&cs, &counter_pub, &VerifyOptions::default())` — RFC 9338 v2 countersignatures (`label 11`).
-- `msg.verify_chain(&trust_anchors, &ChainValidationOptions::default(), &VerifyOptions::default())` — validates `x5chain` (and `x5t` if present) against trust anchors before verifying the message signature.
-- `CoseSign::sign(payload, &key1, &opts)?.add_signer(&key2, &opts)` — multi-signer messages verified with `verify_any`, `verify_all`, or `verify_threshold`.
+- `msg.add_countersignature(&counter_key, &Sign1Options::default(), None)` / `msg.verify_countersignature(&cs, &counter_pub, &VerifyOptions::default())` — RFC 9338 v2 countersignatures (`label 11`).
+- `msg.verify_with_certificate_chain(&trust_anchors, &VerifyOptions::default(), &ChainValidationOptions::default())` — validates `x5chain` (and `x5t` if present) against trust anchors before verifying the message signature.
+- `CoseSign::sign(payload, &key1, &opts)?.add_signature(&key2, &opts, None)` — multi-signer messages verified with `verify_any`, `verify_all`, or `verify_threshold`.
 
 ## 4. MAC & Encryption (`CoseMac0`, `CoseMac`, `CoseEncrypt0`, `CoseEncrypt`)
 
@@ -60,7 +60,7 @@ CBOR roundtrips: `key.to_bytes()`, `CoseKey::parse_bytes(&bytes)`.
 - `CoseMac::create(payload, &cek, &recipients, &MacOptions::default())` and `mac.verify(&recipient_key, &MacVerifyOptions::default())`.
 - `CoseEncrypt0::encrypt(plaintext, &sym_key, &EncryptOptions::new(&iv12))` and `enc0.decrypt(&sym_key, &DecryptOptions::default())`.
 - `CoseEncrypt::encrypt(plaintext, &cek, &recipients, &EncryptOptions::new(&iv12))` and `enc.decrypt(&recipient_key, &DecryptOptions::default())`.
-  - Build recipients with `CoseRecipient::direct(...)`, `CoseRecipient::key_wrap(...)`, or `CoseRecipient::ecdh_es(...)`.
+  - Build recipients with `CoseRecipient::direct(...)`, `CoseRecipient::key_wrap(...)`, `CoseRecipient::ecdh_direct(...)`, or `CoseRecipient::ecdh_key_wrap(...)`.
   - Nonces (`iv`, 12 bytes) are always supplied explicitly by the caller and never generated silently.
 
 ## 5. X.509 & Strict DER (`X509Certificate`, `CoseCertificateChain`)

@@ -96,3 +96,7 @@ pub use x509::{
     X509Name,
 };
 pub use x5chain::{ChainValidationOptions, CoseCertificateChain, CoseCertificateHash};
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct _ReadmeDoctests;
