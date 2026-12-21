@@ -133,11 +133,7 @@ impl CoseEncrypt0 {
         enc_structure(ENCRYPT0_CONTEXT, &self.protected_header_bytes, external_aad)
     }
 
-    pub fn encrypt(
-        plaintext: &[u8],
-        key: &CoseKey,
-        options: &EncryptOptions<'_>,
-    ) -> Result<Self> {
+    pub fn encrypt(plaintext: &[u8], key: &CoseKey, options: &EncryptOptions<'_>) -> Result<Self> {
         let alg = require_content_encryption(key)?;
         let kid = match options.key_identifier {
             None => key.key_identifier.as_deref(),
@@ -187,7 +183,11 @@ impl CoseEncrypt0 {
         Self::new(
             protected_bytes,
             unprotected_header.cloned(),
-            if options.detach_payload { None } else { Some(ct) },
+            if options.detach_payload {
+                None
+            } else {
+                Some(ct)
+            },
             options.tagged,
         )
     }
@@ -354,7 +354,11 @@ impl CoseEncrypt {
         Self::new(
             protected_bytes,
             Some(unprotected),
-            if options.detach_payload { None } else { Some(ct) },
+            if options.detach_payload {
+                None
+            } else {
+                Some(ct)
+            },
             recipients,
             options.tagged,
         )
@@ -553,9 +557,9 @@ fn decrypt_common(
 
     match aead_decrypt(alg, content_key, nonce, body, &aad) {
         Ok(Some(pt)) => Decryption::decrypted(pt),
-        Ok(None) => Decryption::not_decrypted(
-            "The ciphertext did not authenticate under this key!",
-        ),
+        Ok(None) => {
+            Decryption::not_decrypted("The ciphertext did not authenticate under this key!")
+        }
         Err(e) => Decryption::not_decrypted(e.message()),
     }
 }

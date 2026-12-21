@@ -72,9 +72,7 @@ pub use encrypt::{
 };
 pub use errors::{CoseError, Decryption, Result, Verification};
 pub use hash::{digest, hkdf_derive, hmac, mac_tag, tags_equal, DigestAlgorithm};
-pub use headers::{
-    verify_critical_header_parameters, verify_initialization_vectors, CoseHeaders,
-};
+pub use headers::{verify_critical_header_parameters, verify_initialization_vectors, CoseHeaders};
 pub use key::{CoseKey, CoseKeyOperation, CoseKeyParts};
 pub use labels::{header_label, int_label, key_label, text_label};
 pub use mac::{CoseMac, MacOptions, MacVerifyOptions, COSE_MAC_TAG, MAC_CONTEXT};
@@ -86,9 +84,8 @@ pub use recipient::{
 pub use rsa::{RsaOtherPrime, RsaPrivateKey, RsaPublicKey, RsaScheme, RSA_MINIMUM_MODULUS_BITS};
 pub use sign::{CoseSign, COSE_SIGN_TAG};
 pub use sign1::{
-    CertificateChainVerification, CoseSign1, Sign1Options, VerifyOptions,
-    COUNTERSIGNATURE_CONTEXT, COSE_SIGN1_TAG, RFC8152_COUNTERSIGNATURE_CONTEXT,
-    SIGNATURE_CONTEXT,
+    CertificateChainVerification, CoseSign1, Sign1Options, VerifyOptions, COSE_SIGN1_TAG,
+    COUNTERSIGNATURE_CONTEXT, RFC8152_COUNTERSIGNATURE_CONTEXT, SIGNATURE_CONTEXT,
 };
 pub use signature::CoseSignature;
 pub use x509::{

@@ -96,9 +96,7 @@ impl<'a> DerCursor<'a> {
 
         if let Some(exp) = expected_tag {
             if id != exp {
-                return Err(self.fail(format!(
-                    "expected DER tag 0x{exp:02x}, found 0x{id:02x}"
-                )));
+                return Err(self.fail(format!("expected DER tag 0x{exp:02x}, found 0x{id:02x}")));
             }
         }
 
@@ -192,7 +190,9 @@ pub fn der_contents<'a>(node: Asn1Node<'a>, what: impl Into<String>) -> DerCurso
 pub fn der_integer(node: Asn1Node<'_>, what: &str) -> Result<SignedBigInt> {
     let bytes = node.content;
     if bytes.is_empty() {
-        return Err(CoseError::new(format!("{what}: DER INTEGER must not be empty")));
+        return Err(CoseError::new(format!(
+            "{what}: DER INTEGER must not be empty"
+        )));
     }
     if bytes.len() > 1
         && ((bytes[0] == 0x00 && (bytes[1] & 0x80) == 0)
@@ -266,7 +266,9 @@ pub fn der_bit_string<'a>(node: Asn1Node<'a>, what: &str) -> Result<&'a [u8]> {
 /// Strict DER BOOLEAN (`0x00` or `0xFF` only).
 pub fn der_boolean(node: Asn1Node<'_>, what: &str) -> Result<bool> {
     if node.content.len() != 1 {
-        return Err(CoseError::new(format!("{what}: DER BOOLEAN must be 1 octet")));
+        return Err(CoseError::new(format!(
+            "{what}: DER BOOLEAN must be 1 octet"
+        )));
     }
     match node.content[0] {
         0x00 => Ok(false),
@@ -428,7 +430,9 @@ impl UtcTimestamp {
     pub fn parse_iso8601(text: &str) -> Result<Self> {
         let s = text.trim();
         let core = s.strip_suffix('Z').ok_or_else(|| {
-            CoseError::new(format!("Expected UTC ISO-8601 timestamp ending in 'Z', got '{s}'!"))
+            CoseError::new(format!(
+                "Expected UTC ISO-8601 timestamp ending in 'Z', got '{s}'!"
+            ))
         })?;
         let main = core.split('.').next().unwrap_or(core);
         let bytes = main.as_bytes();

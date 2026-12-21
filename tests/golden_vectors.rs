@@ -128,24 +128,26 @@ fn rfc9052_appendix_c21_sign1_tagged_untagged_detached_and_aad() {
     let untagged = CoseSign1::parse_bytes(&unhex(C21_UNTAGGED)).unwrap();
     assert!(!untagged.is_tagged);
     assert_eq!(untagged.signature, msg.signature);
-    assert!(untagged.verify(&pub11, &VerifyOptions::default()).is_verified());
+    assert!(untagged
+        .verify(&pub11, &VerifyOptions::default())
+        .is_verified());
     assert_eq!(hex_upper(&untagged.to_bytes().unwrap()), C21_UNTAGGED);
 
     // Detached payload
     let detached = msg.detach().unwrap();
     assert!(detached.is_detached());
-    assert!(
-        detached
-            .verify(
-                &pub11,
-                &VerifyOptions {
-                    detached_payload: Some(CONTENT),
-                    ..Default::default()
-                }
-            )
-            .is_verified()
-    );
-    assert!(!detached.verify(&pub11, &VerifyOptions::default()).is_verified());
+    assert!(detached
+        .verify(
+            &pub11,
+            &VerifyOptions {
+                detached_payload: Some(CONTENT),
+                ..Default::default()
+            }
+        )
+        .is_verified());
+    assert!(!detached
+        .verify(&pub11, &VerifyOptions::default())
+        .is_verified());
 
     // External AAD
     let aad = unhex("11AA22BB33CC44DD55006699");
@@ -154,18 +156,18 @@ fn rfc9052_appendix_c21_sign1_tagged_untagged_detached_and_aad() {
         hex_upper(&aad_msg.to_be_signed(Some(&aad), None).unwrap()),
         AAD_TBS
     );
-    assert!(
-        aad_msg
-            .verify(
-                &pub11,
-                &VerifyOptions {
-                    external_aad: Some(&aad),
-                    ..Default::default()
-                }
-            )
-            .is_verified()
-    );
-    assert!(!aad_msg.verify(&pub11, &VerifyOptions::default()).is_verified());
+    assert!(aad_msg
+        .verify(
+            &pub11,
+            &VerifyOptions {
+                external_aad: Some(&aad),
+                ..Default::default()
+            }
+        )
+        .is_verified());
+    assert!(!aad_msg
+        .verify(&pub11, &VerifyOptions::default())
+        .is_verified());
 }
 
 #[test]
@@ -193,10 +195,17 @@ fn rfc9052_appendix_c11_and_c12_cose_sign_multi_signer() {
     let two = CoseSign::parse_bytes(&unhex(TWO_SIGNERS)).unwrap();
     assert_eq!(two.signatures.len(), 2);
     assert!(two
-        .verify_all(&[pub11.clone(), pub_bilbo.clone()], &VerifyOptions::default())
+        .verify_all(
+            &[pub11.clone(), pub_bilbo.clone()],
+            &VerifyOptions::default()
+        )
         .is_verified());
     assert!(two
-        .verify_threshold(&[pub11.clone(), pub_bilbo.clone()], 2, &VerifyOptions::default())
+        .verify_threshold(
+            &[pub11.clone(), pub_bilbo.clone()],
+            2,
+            &VerifyOptions::default()
+        )
         .is_verified());
     assert!(!two
         .verify_threshold(&[pub11.clone()], 2, &VerifyOptions::default())
@@ -270,14 +279,19 @@ fn rfc9338_appendix_a21_countersignature_v2_and_body_signature_binding() {
     assert_eq!(countersigs[0].algorithm(), Some(CoseAlgorithm::Es512));
 
     // Verify 6-element CounterSignatureV2 structure
-    let tbs_cs = msg.to_be_countersigned(&countersigs[0], None, None).unwrap();
+    let tbs_cs = msg
+        .to_be_countersigned(&countersigs[0], None, None)
+        .unwrap();
     let CborValue::Array(items) = decode_lenient(&tbs_cs, &CoseParseLimits::default()).unwrap()
     else {
         panic!("expected CBOR array");
     };
     assert_eq!(items.len(), 6);
     assert_eq!(items[0], CborValue::Text("CounterSignatureV2".into()));
-    assert_eq!(items[5], CborValue::Array(vec![CborValue::Bytes(body_sig.clone())]));
+    assert_eq!(
+        items[5],
+        CborValue::Array(vec![CborValue::Bytes(body_sig.clone())])
+    );
 
     let k11 = key_11();
     let pub11 = k11.public_key().unwrap();
@@ -288,7 +302,9 @@ fn rfc9338_appendix_a21_countersignature_v2_and_body_signature_binding() {
         .verify_countersignature(&countersigs[0], &pub_bilbo, &VerifyOptions::default())
         .is_verified());
     // Cross-key swaps fail
-    assert!(!msg.verify(&pub_bilbo, &VerifyOptions::default()).is_verified());
+    assert!(!msg
+        .verify(&pub_bilbo, &VerifyOptions::default())
+        .is_verified());
     assert!(!msg
         .verify_countersignature(&countersigs[0], &pub11, &VerifyOptions::default())
         .is_verified());
@@ -312,7 +328,9 @@ fn rfc9338_appendix_a21_countersignature_v2_and_body_signature_binding() {
         true,
     )
     .unwrap();
-    assert!(resigned.verify(&pub11, &VerifyOptions::default()).is_verified());
+    assert!(resigned
+        .verify(&pub11, &VerifyOptions::default())
+        .is_verified());
     let resigned_cs = resigned.countersignatures().unwrap();
     assert!(!resigned
         .verify_countersignature(&resigned_cs[0], &pub_bilbo, &VerifyOptions::default())
@@ -358,7 +376,9 @@ fn rfc8230_and_rfc8812_two_prime_and_three_prime_rsa_plus_thumbprint() {
         let signed = CoseSign1::sign(CONTENT, &key, &Sign1Options::default()).unwrap();
         assert_eq!(signed.signature.len(), 256);
         let parsed = CoseSign1::parse_bytes(&signed.to_bytes().unwrap()).unwrap();
-        assert!(parsed.verify(&pub_key, &VerifyOptions::default()).is_verified());
+        assert!(parsed
+            .verify(&pub_key, &VerifyOptions::default())
+            .is_verified());
     }
 }
 
@@ -375,16 +395,21 @@ fn rfc9964_and_rfc10073_pqc_and_composite_deterministic_roundtrip() {
         let s2 = CoseSign1::sign(CONTENT, &key, &Sign1Options::default()).unwrap();
         assert_eq!(s1.signature.len(), expected_sig_len);
         assert_eq!(s1.to_bytes().unwrap(), s2.to_bytes().unwrap());
-        assert!(s1.verify(&key.public_key().unwrap(), &VerifyOptions::default()).is_verified());
+        assert!(s1
+            .verify(&key.public_key().unwrap(), &VerifyOptions::default())
+            .is_verified());
     }
 
     let comp_seed = unhex(
         "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F\
          9D61B19DEFFD5A60BA844AF492EC2CC44449C5697B326919703BAC031CAE7F60",
     );
-    let comp_key =
-        CoseKey::from_akp_seed(CoseAlgorithm::MlDsa44Ed25519, &comp_seed, CoseKeyParts::default())
-            .unwrap();
+    let comp_key = CoseKey::from_akp_seed(
+        CoseAlgorithm::MlDsa44Ed25519,
+        &comp_seed,
+        CoseKeyParts::default(),
+    )
+    .unwrap();
     let cs1 = CoseSign1::sign(CONTENT, &comp_key, &Sign1Options::default()).unwrap();
     let cs2 = CoseSign1::sign(CONTENT, &comp_key, &Sign1Options::default()).unwrap();
     assert_eq!(cs1.signature.len(), 2484);

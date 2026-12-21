@@ -11,7 +11,9 @@ use vanaheimr_cose::{
 };
 
 fn seed_of(len: usize, fill: u8) -> Vec<u8> {
-    let mut v: Vec<u8> = (0..len).map(|i| fill.wrapping_add(i as u8).max(1)).collect();
+    let mut v: Vec<u8> = (0..len)
+        .map(|i| fill.wrapping_add(i as u8).max(1))
+        .collect();
     if len == 66 {
         v[0] = 0x00; // P-521 scalar must be < 2^521 - ...
     }
@@ -59,7 +61,8 @@ fn all_ec2_curves_sign_verify_decompress_and_ecdh() {
         let msg2 =
             CoseSign1::sign(b"metrological reading", &key, &Sign1Options::default()).unwrap();
         assert_eq!(
-            msg.signature, msg2.signature,
+            msg.signature,
+            msg2.signature,
             "RFC 6979 determinism failed for {}",
             alg.name()
         );
@@ -68,7 +71,9 @@ fn all_ec2_curves_sign_verify_decompress_and_ecdh() {
         let parsed = CoseSign1::parse_bytes(&wire).unwrap();
         let pub_key = key.public_key().unwrap();
         assert!(
-            parsed.verify(&pub_key, &VerifyOptions::default()).is_verified(),
+            parsed
+                .verify(&pub_key, &VerifyOptions::default())
+                .is_verified(),
             "verify failed for {}",
             alg.name()
         );
@@ -140,15 +145,24 @@ fn pqc_mldsa_and_composite_sign_verify() {
 
         let s1 = CoseSign1::sign(b"post-quantum payload", &key, &Sign1Options::default()).unwrap();
         let s2 = CoseSign1::sign(b"post-quantum payload", &key, &Sign1Options::default()).unwrap();
-        assert_eq!(s1.signature, s2.signature, "{} must be deterministic", alg.name());
+        assert_eq!(
+            s1.signature,
+            s2.signature,
+            "{} must be deterministic",
+            alg.name()
+        );
 
         let parsed = CoseSign1::parse_bytes(&s1.to_bytes().unwrap()).unwrap();
-        assert!(parsed.verify(&pub_key, &VerifyOptions::default()).is_verified());
+        assert!(parsed
+            .verify(&pub_key, &VerifyOptions::default())
+            .is_verified());
 
         // Tampering fails verification
         let mut tampered = parsed.clone();
         tampered.signature[0] ^= 0x01;
-        assert!(!tampered.verify(&pub_key, &VerifyOptions::default()).is_verified());
+        assert!(!tampered
+            .verify(&pub_key, &VerifyOptions::default())
+            .is_verified());
 
         // Thumbprint matches between public & private AKP keys
         assert_eq!(
@@ -233,7 +247,10 @@ fn crit_header_enforcement() {
     )
     .unwrap();
     let protected = CoseHeaders::new(vec![
-        (int_label(header_label::ALGORITHM), CoseAlgorithm::Es256.to_cbor()),
+        (
+            int_label(header_label::ALGORITHM),
+            CoseAlgorithm::Es256.to_cbor(),
+        ),
         (text_label("x-custom"), CborValue::Bool(true)),
         (
             int_label(header_label::CRITICAL),
@@ -252,7 +269,9 @@ fn crit_header_enforcement() {
     .unwrap();
     let pub_key = key.public_key().unwrap();
     // Refused without caller declaring understanding
-    assert!(!msg.verify(&pub_key, &VerifyOptions::default()).is_verified());
+    assert!(!msg
+        .verify(&pub_key, &VerifyOptions::default())
+        .is_verified());
     // Accepted when caller explicitly understands it
     let opts = VerifyOptions {
         also_understood: vec![text_label("x-custom")],
@@ -290,20 +309,31 @@ fn mac0_mac_encrypt0_encrypt_and_ecdh() {
             },
         )
         .unwrap();
-        let enc0 = CoseEncrypt0::encrypt(b"secret message", &ek, &EncryptOptions::new(&iv)).unwrap();
+        let enc0 =
+            CoseEncrypt0::encrypt(b"secret message", &ek, &EncryptOptions::new(&iv)).unwrap();
         let parsed = CoseEncrypt0::parse_bytes(&enc0.to_bytes().unwrap()).unwrap();
         let dec = parsed.decrypt(&ek, &DecryptOptions::default());
         assert_eq!(dec.plaintext(), Some(b"secret message".as_slice()));
     }
 
     // COSE_Encrypt with ECDH-ES + HKDF-256 on X25519 and X448
-    for curve in [CoseCurve::X25519, CoseCurve::X448, CoseCurve::BrainpoolP256r1] {
-        let recipient_priv =
-            CoseKey::from_private_scalar(curve, &seed_of(curve.order_size(), 0x81), CoseKeyParts::default())
-                .unwrap();
-        let eph =
-            CoseKey::from_private_scalar(curve, &seed_of(curve.order_size(), 0x82), CoseKeyParts::default())
-                .unwrap();
+    for curve in [
+        CoseCurve::X25519,
+        CoseCurve::X448,
+        CoseCurve::BrainpoolP256r1,
+    ] {
+        let recipient_priv = CoseKey::from_private_scalar(
+            curve,
+            &seed_of(curve.order_size(), 0x81),
+            CoseKeyParts::default(),
+        )
+        .unwrap();
+        let eph = CoseKey::from_private_scalar(
+            curve,
+            &seed_of(curve.order_size(), 0x82),
+            CoseKeyParts::default(),
+        )
+        .unwrap();
         let agreed = CoseRecipient::ecdh_direct(
             &recipient_priv.public_key().unwrap(),
             &eph,
@@ -341,9 +371,12 @@ fn mac0_mac_encrypt0_encrypt_and_ecdh() {
         },
     )
     .unwrap();
-    let rec =
-        CoseRecipient::key_wrap(&cek.private_key_bytes().unwrap(), &kek, &RecipientOptions::default())
-            .unwrap();
+    let rec = CoseRecipient::key_wrap(
+        &cek.private_key_bytes().unwrap(),
+        &kek,
+        &RecipientOptions::default(),
+    )
+    .unwrap();
     let mac = CoseMac::create(b"enveloped mac", &cek, vec![rec], &MacOptions::default()).unwrap();
     let parsed_mac = CoseMac::parse_bytes(&mac.to_bytes().unwrap()).unwrap();
     assert!(parsed_mac
@@ -354,14 +387,22 @@ fn mac0_mac_encrypt0_encrypt_and_ecdh() {
 #[test]
 fn strict_der_rejects_ber_encodings() {
     // Indefinite length
-    assert!(DerCursor::new(&[0x30, 0x80, 0x00, 0x00], "test").read_any().is_err());
+    assert!(DerCursor::new(&[0x30, 0x80, 0x00, 0x00], "test")
+        .read_any()
+        .is_err());
     // Non-minimal length
-    assert!(DerCursor::new(&[0x04, 0x81, 0x01, 0xaa], "test").read_any().is_err());
+    assert!(DerCursor::new(&[0x04, 0x81, 0x01, 0xaa], "test")
+        .read_any()
+        .is_err());
     // Non-canonical BOOLEAN 0x01
-    let node = DerCursor::new(&[0x01, 0x01, 0x01], "test").read_any().unwrap();
+    let node = DerCursor::new(&[0x01, 0x01, 0x01], "test")
+        .read_any()
+        .unwrap();
     assert!(der_boolean(node, "test").is_err());
     // Non-minimal INTEGER
-    let int_node = DerCursor::new(&[0x02, 0x02, 0x00, 0x05], "test").read_any().unwrap();
+    let int_node = DerCursor::new(&[0x02, 0x02, 0x00, 0x05], "test")
+        .read_any()
+        .unwrap();
     assert!(der_integer(int_node, "test").is_err());
     // Invalid leap date
     assert!(UtcTimestamp::parse_iso8601("2026-02-29T00:00:00Z").is_err());

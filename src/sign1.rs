@@ -277,7 +277,8 @@ impl CoseSign1 {
         }
 
         let signing_mat = key.check_signing_key(algorithm)?;
-        let tbs = Self::to_be_signed_bytes(&protected_bytes, &signed_payload, options.external_aad)?;
+        let tbs =
+            Self::to_be_signed_bytes(&protected_bytes, &signed_payload, options.external_aad)?;
         let sig = sign_with(
             algorithm,
             key.curve(),
@@ -476,7 +477,11 @@ impl CoseSign1 {
         )
     }
 
-    fn countersignatures_at(&self, label_id: i64, not_an_array: &str) -> Result<Vec<CoseSignature>> {
+    fn countersignatures_at(
+        &self,
+        label_id: i64,
+        not_an_array: &str,
+    ) -> Result<Vec<CoseSignature>> {
         let Some(val) = self.unprotected_header.get_int(label_id) else {
             return Ok(Vec::new());
         };
@@ -578,7 +583,13 @@ impl CoseSign1 {
             &self.signature,
             options.external_aad,
         )?;
-        let sig = sign_with(alg, key.curve(), &tbs, signing_mat.as_borrowed(), options.salt)?;
+        let sig = sign_with(
+            alg,
+            key.curve(),
+            &tbs,
+            signing_mat.as_borrowed(),
+            options.salt,
+        )?;
 
         let added = CoseSignature::new(
             protected_bytes,
@@ -743,9 +754,8 @@ impl CoseSign1 {
                 ));
             }
         };
-        let sig_bytes = cbor_as_bytes(&items[3]).ok_or_else(|| {
-            CoseError::new("The signature of COSE_Sign1 must be a byte string!")
-        })?;
+        let sig_bytes = cbor_as_bytes(&items[3])
+            .ok_or_else(|| CoseError::new("The signature of COSE_Sign1 must be a byte string!"))?;
 
         let mut sig_count: usize = 1;
         for id in [
@@ -847,9 +857,9 @@ pub(crate) fn verify_signature(
         ver_mat.as_borrowed(),
     ) {
         Ok(true) => Verification::verified(),
-        Ok(false) => Verification::not_verified(
-            "The signature is not valid for this payload and this key!",
-        ),
+        Ok(false) => {
+            Verification::not_verified("The signature is not valid for this payload and this key!")
+        }
         Err(e) => Verification::not_verified(e.message()),
     }
 }

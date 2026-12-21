@@ -510,7 +510,9 @@ pub fn sign_with(
         AlgorithmFamily::Composite => {
             let scheme = algorithm.composite_scheme().unwrap();
             let SigningMaterial::Bytes(priv_bytes) = key else {
-                return Err(CoseError::new("Composite algorithm requires an AKP private key!"));
+                return Err(CoseError::new(
+                    "Composite algorithm requires an AKP private key!",
+                ));
             };
             composite_sign(scheme, to_be_signed, priv_bytes, &[])
         }
@@ -524,7 +526,9 @@ pub fn sign_with(
         AlgorithmFamily::RsaPkcs1 => {
             let hash = algorithm.hash().unwrap();
             let SigningMaterial::Rsa(rsa_key) = key else {
-                return Err(CoseError::new("RSASSA-PKCS1-v1_5 requires an RSA private key!"));
+                return Err(CoseError::new(
+                    "RSASSA-PKCS1-v1_5 requires an RSA private key!",
+                ));
             };
             rsa_sign(hash, RsaScheme::Pkcs1, rsa_key, to_be_signed, None)
         }
@@ -572,7 +576,9 @@ pub fn verify_with(
         AlgorithmFamily::Composite => {
             let scheme = algorithm.composite_scheme().unwrap();
             let VerificationMaterial::Bytes(pub_bytes) = key else {
-                return Err(CoseError::new("Composite algorithm requires an AKP public key!"));
+                return Err(CoseError::new(
+                    "Composite algorithm requires an AKP public key!",
+                ));
             };
             composite_verify(scheme, signature, to_be_signed, pub_bytes, &[])
         }
@@ -586,7 +592,9 @@ pub fn verify_with(
         AlgorithmFamily::RsaPkcs1 => {
             let hash = algorithm.hash().unwrap();
             let VerificationMaterial::Rsa(rsa_key) = key else {
-                return Err(CoseError::new("RSASSA-PKCS1-v1_5 requires an RSA public key!"));
+                return Err(CoseError::new(
+                    "RSASSA-PKCS1-v1_5 requires an RSA public key!",
+                ));
             };
             rsa_verify(hash, RsaScheme::Pkcs1, rsa_key, to_be_signed, signature)
         }

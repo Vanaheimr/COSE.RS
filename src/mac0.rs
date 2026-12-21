@@ -137,7 +137,8 @@ impl CoseMac0 {
             None => key.key_identifier.as_deref(),
             Some(explicit) => explicit,
         };
-        let protected = CoseHeaders::new(vec![(int_label(header_label::ALGORITHM), alg.to_cbor())])?;
+        let protected =
+            CoseHeaders::new(vec![(int_label(header_label::ALGORITHM), alg.to_cbor())])?;
         let unprotected = match kid {
             Some(k) => Some(CoseHeaders::new(vec![(
                 int_label(header_label::KEY_IDENTIFIER),

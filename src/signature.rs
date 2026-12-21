@@ -69,7 +69,11 @@ impl CoseSignature {
         let sig_bytes = cbor_as_bytes(&items[2]).ok_or_else(|| {
             CoseError::new("The signature of a COSE_Signature must be a byte string!")
         })?;
-        Self::new(protected_bytes.to_vec(), Some(unprotected), sig_bytes.to_vec())
+        Self::new(
+            protected_bytes.to_vec(),
+            Some(unprotected),
+            sig_bytes.to_vec(),
+        )
     }
 
     pub fn to_cbor(&self) -> CborValue {

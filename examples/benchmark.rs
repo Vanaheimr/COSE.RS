@@ -53,9 +53,13 @@ fn bench_sign1(name: &str, key: &CoseKey, iters: usize) {
     });
 
     let parsed = CoseSign1::parse_bytes(&wire).unwrap();
-    bench(&format!("{name} verify ({} B wire)", wire.len()), iters, || {
-        assert!(parsed.verify(&pub_key, &verify_opts).is_verified());
-    });
+    bench(
+        &format!("{name} verify ({} B wire)", wire.len()),
+        iters,
+        || {
+            assert!(parsed.verify(&pub_key, &verify_opts).is_verified());
+        },
+    );
 }
 
 fn main() {
@@ -64,7 +68,8 @@ fn main() {
     let med_iters = if quick { 3 } else { 50 };
     let sym_iters = if quick { 50 } else { 2_000 };
 
-    println!("Vanaheimr COSE (Rust) Benchmark (payload = {} bytes, mode = {})",
+    println!(
+        "Vanaheimr COSE (Rust) Benchmark (payload = {} bytes, mode = {})",
         PAYLOAD.len(),
         if quick { "quick" } else { "full" }
     );
@@ -128,9 +133,12 @@ fn main() {
     }
 
     let seed64 = [0x66u8; 64];
-    let comp_key =
-        CoseKey::from_akp_seed(CoseAlgorithm::MlDsa44Ed25519, &seed64, CoseKeyParts::default())
-            .unwrap();
+    let comp_key = CoseKey::from_akp_seed(
+        CoseAlgorithm::MlDsa44Ed25519,
+        &seed64,
+        CoseKeyParts::default(),
+    )
+    .unwrap();
     bench_sign1("ML-DSA-44-Ed25519", &comp_key, med_iters);
 
     // Symmetric HMAC & AEAD

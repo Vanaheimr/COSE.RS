@@ -6,7 +6,9 @@
 
 //! EdDSA (Ed25519 & Ed448, strict RFC 8032) and Montgomery ECDH (X25519 & X448, RFC 7748).
 
-use ed25519_dalek::{Signer as Ed25519Signer, SigningKey as Ed25519SigningKey, VerifyingKey as Ed25519VerifyingKey};
+use ed25519_dalek::{
+    Signer as Ed25519Signer, SigningKey as Ed25519SigningKey, VerifyingKey as Ed25519VerifyingKey,
+};
 use ed448_goldilocks_plus::{
     x448, Signature as Ed448Signature, SigningKey as Ed448SigningKey,
     VerifyingKey as Ed448VerifyingKey,

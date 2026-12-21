@@ -20,20 +20,14 @@ pub const AEAD_NONCE_SIZE: usize = 12;
 type Aes192Gcm = AesGcm<aes_gcm::aes::Aes192, aes_gcm::aead::consts::U12>;
 
 /// AES-128/192/256-GCM encryption returning `ciphertext || tag(16)`.
-pub fn aes_gcm_encrypt(
-    key: &[u8],
-    nonce: &[u8],
-    plaintext: &[u8],
-    aad: &[u8],
-) -> Result<Vec<u8>> {
+pub fn aes_gcm_encrypt(key: &[u8], nonce: &[u8], plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
     if nonce.len() != AEAD_NONCE_SIZE {
         return Err(CoseError::new(format!(
             "AES-GCM requires a {AEAD_NONCE_SIZE}-byte nonce, got {}!",
             nonce.len()
         )));
     }
-    let nonce_val = Nonce::try_from(nonce)
-        .map_err(|_| CoseError::new("Invalid AES-GCM nonce!"))?;
+    let nonce_val = Nonce::try_from(nonce).map_err(|_| CoseError::new("Invalid AES-GCM nonce!"))?;
     let nonce_ref = &nonce_val;
     let payload = Payload {
         msg: plaintext,
@@ -71,8 +65,7 @@ pub fn aes_gcm_decrypt(
             nonce.len()
         )));
     }
-    let nonce_val = Nonce::try_from(nonce)
-        .map_err(|_| CoseError::new("Invalid AES-GCM nonce!"))?;
+    let nonce_val = Nonce::try_from(nonce).map_err(|_| CoseError::new("Invalid AES-GCM nonce!"))?;
     let nonce_ref = &nonce_val;
     let payload = Payload {
         msg: ciphertext,
@@ -205,10 +198,23 @@ pub fn aes_key_unwrap(kek: &[u8], wrapped: &[u8]) -> Option<Vec<u8>> {
     }
     let mut out = vec![0u8; wrapped.len() - 8];
     let ok = match kek.len() {
-        16 => KwAes128::new_from_slice(kek).ok()?.unwrap_key(wrapped, &mut out).is_ok(),
-        24 => KwAes192::new_from_slice(kek).ok()?.unwrap_key(wrapped, &mut out).is_ok(),
-        32 => KwAes256::new_from_slice(kek).ok()?.unwrap_key(wrapped, &mut out).is_ok(),
+        16 => KwAes128::new_from_slice(kek)
+            .ok()?
+            .unwrap_key(wrapped, &mut out)
+            .is_ok(),
+        24 => KwAes192::new_from_slice(kek)
+            .ok()?
+            .unwrap_key(wrapped, &mut out)
+            .is_ok(),
+        32 => KwAes256::new_from_slice(kek)
+            .ok()?
+            .unwrap_key(wrapped, &mut out)
+            .is_ok(),
         _ => false,
     };
-    if ok { Some(out) } else { None }
+    if ok {
+        Some(out)
+    } else {
+        None
+    }
 }

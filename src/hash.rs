@@ -72,7 +72,12 @@ pub fn hmac(alg: DigestAlgorithm, key: &[u8], data: &[u8]) -> Vec<u8> {
 }
 
 /// Compute an HMAC tag truncated to the leftmost `tag_size` bytes (RFC 9053 §3.1).
-pub fn mac_tag(alg: DigestAlgorithm, tag_size: usize, key: &[u8], message: &[u8]) -> Result<Vec<u8>> {
+pub fn mac_tag(
+    alg: DigestAlgorithm,
+    tag_size: usize,
+    key: &[u8],
+    message: &[u8],
+) -> Result<Vec<u8>> {
     let full = hmac(alg, key, message);
     if tag_size > full.len() {
         return Err(CoseError::new(format!(

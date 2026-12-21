@@ -281,8 +281,7 @@ pub fn decode_lenient(input: &[u8], limits: &CoseParseLimits) -> Result<CborValu
 /// Rewrite a payload in RFC 8949 Core Deterministic Encoding if it is one
 /// well-formed CBOR data item, or return it unchanged otherwise.
 pub fn canonicalize_payload(payload: &[u8]) -> Vec<u8> {
-    match decode_lenient(payload, &CoseParseLimits::DEFAULT)
-        .and_then(|v| encode_deterministic(&v))
+    match decode_lenient(payload, &CoseParseLimits::DEFAULT).and_then(|v| encode_deterministic(&v))
     {
         Ok(canonical) => canonical,
         Err(_) => payload.to_vec(),
@@ -292,8 +291,7 @@ pub fn canonicalize_payload(payload: &[u8]) -> Vec<u8> {
 /// Whether `payload` is a single well-formed CBOR item whose deterministic
 /// encoding equals `payload` byte-for-byte.
 pub fn is_canonical_payload(payload: &[u8]) -> bool {
-    match decode_lenient(payload, &CoseParseLimits::DEFAULT)
-        .and_then(|v| encode_deterministic(&v))
+    match decode_lenient(payload, &CoseParseLimits::DEFAULT).and_then(|v| encode_deterministic(&v))
     {
         Ok(canonical) => canonical == payload,
         Err(_) => false,
@@ -348,7 +346,9 @@ impl<'a> LenientDecoder<'a> {
                     s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7],
                 ]))
             }
-            _ => Err(CoseError::new(format!("Invalid CBOR additional info {ai}!"))),
+            _ => Err(CoseError::new(format!(
+                "Invalid CBOR additional info {ai}!"
+            ))),
         }
     }
 
@@ -492,7 +492,9 @@ impl<'a> LenientDecoder<'a> {
                     if let CborValue::Bytes(b) = inner {
                         return Ok(CborValue::Int(BigInt::from_be_bytes_unsigned(&b)));
                     }
-                    return Err(CoseError::new("CBOR tag 2 (bignum) must wrap a byte string!"));
+                    return Err(CoseError::new(
+                        "CBOR tag 2 (bignum) must wrap a byte string!",
+                    ));
                 }
                 if tag == 3 {
                     if let CborValue::Bytes(b) = inner {
@@ -515,9 +517,7 @@ impl<'a> LenientDecoder<'a> {
                 24 => {
                     let s = self.next_byte()?;
                     if s < 32 {
-                        return Err(CoseError::new(
-                            "Invalid 2-byte CBOR simple value below 32!",
-                        ));
+                        return Err(CoseError::new("Invalid 2-byte CBOR simple value below 32!"));
                     }
                     Ok(CborValue::Simple(s))
                 }
@@ -533,9 +533,7 @@ impl<'a> LenientDecoder<'a> {
                 }
                 27 => {
                     let s = self.read_slice(8)?;
-                    let bits = u64::from_be_bytes([
-                        s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7],
-                    ]);
+                    let bits = u64::from_be_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]);
                     Ok(CborValue::Float(f64::from_bits(bits)))
                 }
                 31 => Err(CoseError::new("Unexpected CBOR break stop code!")),
@@ -561,7 +559,11 @@ fn decode_f16(bits: u16) -> f64 {
     } else {
         ((1024 + mant) as f64) * 2.0_f64.powi(exp - 25)
     };
-    if sign != 0 { -val } else { val }
+    if sign != 0 {
+        -val
+    } else {
+        val
+    }
 }
 
 /// Extract an `i64` from a `CborValue::Int`.

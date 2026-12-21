@@ -167,7 +167,13 @@ impl CoseRecipient {
             party_u: options.party_u.as_ref(),
             party_v: options.party_v.as_ref(),
         })?;
-        let derived = hkdf_derive(hash_of(ecdh_algorithm)?, &secret, &context, key_length, options.salt)?;
+        let derived = hkdf_derive(
+            hash_of(ecdh_algorithm)?,
+            &secret,
+            &context,
+            key_length,
+            options.salt,
+        )?;
         let unprotected = ecdh_headers_for(ephemeral_key, options, recipient_key)?;
         let recipient = Self::new(
             protected_bytes,
@@ -218,7 +224,13 @@ impl CoseRecipient {
             party_u: options.party_u.as_ref(),
             party_v: options.party_v.as_ref(),
         })?;
-        let kek = hkdf_derive(hash_of(ecdh_algorithm)?, &secret, &context, kek_len, options.salt)?;
+        let kek = hkdf_derive(
+            hash_of(ecdh_algorithm)?,
+            &secret,
+            &context,
+            kek_len,
+            options.salt,
+        )?;
         let wrapped = aes_key_wrap(&kek, content_key)?;
         let unprotected = ecdh_headers_for(ephemeral_key, options, recipient_key)?;
         Self::new(
@@ -338,7 +350,14 @@ impl CoseRecipient {
                 party_v: Some(&party_v),
             })
             .ok()?;
-            return hkdf_derive(hash_of(alg).ok()?, &secret, &ctx, key_length, salt.as_deref()).ok();
+            return hkdf_derive(
+                hash_of(alg).ok()?,
+                &secret,
+                &ctx,
+                key_length,
+                salt.as_deref(),
+            )
+            .ok();
         }
 
         let kek_len = alg.key_size()?;
@@ -378,9 +397,9 @@ impl CoseRecipient {
             None => None,
             Some(CborValue::Bytes(b)) => Some(PartyNonce::Bytes(b.clone())),
             Some(CborValue::Int(n)) => {
-                let v = n.to_i64().ok_or_else(|| {
-                    CoseError::new("Party nonce integer out of range!")
-                })?;
+                let v = n
+                    .to_i64()
+                    .ok_or_else(|| CoseError::new("Party nonce integer out of range!"))?;
                 Some(PartyNonce::Int(v))
             }
             Some(_) => {
@@ -506,7 +525,10 @@ pub fn key_wrap_algorithm_for(key_size: usize) -> Result<CoseAlgorithm> {
     }
 }
 
-pub(crate) fn require_recipients_compatible(recipients: &[CoseRecipient], what: &str) -> Result<()> {
+pub(crate) fn require_recipients_compatible(
+    recipients: &[CoseRecipient],
+    what: &str,
+) -> Result<()> {
     if recipients.len() > 1
         && recipients
             .iter()
@@ -565,9 +587,7 @@ fn agree(private_key: &CoseKey, public_key: &CoseKey, alg: CoseAlgorithm) -> Res
         )));
     }
     if !private_key.is_private() {
-        return Err(CoseError::new(
-            "ECDH needs the private half of the key!",
-        ));
+        return Err(CoseError::new("ECDH needs the private half of the key!"));
     }
     ecdh_shared_secret(
         curve,
@@ -578,9 +598,7 @@ fn agree(private_key: &CoseKey, public_key: &CoseKey, alg: CoseAlgorithm) -> Res
 
 fn require_agreement_curve(key: &CoseKey, what: &str) -> Result<CoseCurve> {
     if key.key_type != KEY_TYPE_EC2 && key.key_type != KEY_TYPE_OKP {
-        return Err(CoseError::new(format!(
-            "{what} is not an EC2 or OKP key!"
-        )));
+        return Err(CoseError::new(format!("{what} is not an EC2 or OKP key!")));
     }
     let curve = key.require_curve()?;
     if !curve.is_ecdh() {
@@ -686,7 +704,9 @@ fn push_party_headers(
         params.push((int_label(id_lbl), CborValue::Bytes(id.clone())));
     }
     match &party.nonce {
-        Some(PartyNonce::Bytes(b)) => params.push((int_label(nonce_lbl), CborValue::Bytes(b.clone()))),
+        Some(PartyNonce::Bytes(b)) => {
+            params.push((int_label(nonce_lbl), CborValue::Bytes(b.clone())))
+        }
         Some(PartyNonce::Int(n)) => {
             params.push((int_label(nonce_lbl), CborValue::Int(BigInt::from_i64(*n))));
         }
@@ -702,16 +722,37 @@ fn ephemeral_public_key_cbor(key: &CoseKey) -> Result<CborValue> {
     let pub_bytes = key.public_key_bytes()?;
     if key.key_type == KEY_TYPE_OKP {
         return Ok(CborValue::Map(vec![
-            (CborValue::Int(BigInt::from_i64(1)), CborValue::Int(BigInt::from_i64(KEY_TYPE_OKP))),
-            (CborValue::Int(BigInt::from_i64(-1)), CborValue::Int(BigInt::from_i64(curve.id()))),
-            (CborValue::Int(BigInt::from_i64(-2)), CborValue::Bytes(pub_bytes)),
+            (
+                CborValue::Int(BigInt::from_i64(1)),
+                CborValue::Int(BigInt::from_i64(KEY_TYPE_OKP)),
+            ),
+            (
+                CborValue::Int(BigInt::from_i64(-1)),
+                CborValue::Int(BigInt::from_i64(curve.id())),
+            ),
+            (
+                CborValue::Int(BigInt::from_i64(-2)),
+                CborValue::Bytes(pub_bytes),
+            ),
         ]));
     }
     let field_size = curve.field_size();
     Ok(CborValue::Map(vec![
-        (CborValue::Int(BigInt::from_i64(1)), CborValue::Int(BigInt::from_i64(KEY_TYPE_EC2))),
-        (CborValue::Int(BigInt::from_i64(-1)), CborValue::Int(BigInt::from_i64(curve.id()))),
-        (CborValue::Int(BigInt::from_i64(-2)), CborValue::Bytes(pub_bytes[1..1 + field_size].to_vec())),
-        (CborValue::Int(BigInt::from_i64(-3)), CborValue::Bytes(pub_bytes[1 + field_size..].to_vec())),
+        (
+            CborValue::Int(BigInt::from_i64(1)),
+            CborValue::Int(BigInt::from_i64(KEY_TYPE_EC2)),
+        ),
+        (
+            CborValue::Int(BigInt::from_i64(-1)),
+            CborValue::Int(BigInt::from_i64(curve.id())),
+        ),
+        (
+            CborValue::Int(BigInt::from_i64(-2)),
+            CborValue::Bytes(pub_bytes[1..1 + field_size].to_vec()),
+        ),
+        (
+            CborValue::Int(BigInt::from_i64(-3)),
+            CborValue::Bytes(pub_bytes[1 + field_size..].to_vec()),
+        ),
     ]))
 }

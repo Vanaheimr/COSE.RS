@@ -49,10 +49,7 @@ impl CoseHeaders {
     }
 
     /// Convenience builder carrying an optional algorithm and/or key identifier.
-    pub fn create(
-        algorithm: Option<CoseAlgorithm>,
-        key_identifier: Option<&[u8]>,
-    ) -> Self {
+    pub fn create(algorithm: Option<CoseAlgorithm>, key_identifier: Option<&[u8]>) -> Self {
         let mut params = Vec::new();
         if let Some(alg) = algorithm {
             params.push((int_label(header_label::ALGORITHM), alg.to_cbor()));
@@ -234,8 +231,8 @@ pub fn verify_initialization_vectors(
     protected_header: &CoseHeaders,
     unprotected_header: &CoseHeaders,
 ) -> Verification {
-    let has_iv = protected_header.has_int(header_label::IV)
-        || unprotected_header.has_int(header_label::IV);
+    let has_iv =
+        protected_header.has_int(header_label::IV) || unprotected_header.has_int(header_label::IV);
     let has_partial = protected_header.has_int(header_label::PARTIAL_IV)
         || unprotected_header.has_int(header_label::PARTIAL_IV);
     if has_iv && has_partial {
@@ -282,7 +279,9 @@ pub fn resolve_algorithm(
     if !protected_header.permits_algorithm(algorithm)
         || !unprotected_header.permits_algorithm(algorithm)
     {
-        return Err(format!("{what} has a conflicting or unsupported alg header!"));
+        return Err(format!(
+            "{what} has a conflicting or unsupported alg header!"
+        ));
     }
 
     Ok(algorithm)

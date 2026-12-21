@@ -18,7 +18,9 @@ use crate::cbor_bridge::{
     encode_preserve, CoseParseLimits,
 };
 use crate::composite::composite_public_key_for;
-use crate::curve::{CoseCurve, KEY_TYPE_AKP, KEY_TYPE_EC2, KEY_TYPE_OKP, KEY_TYPE_RSA, KEY_TYPE_SYMMETRIC};
+use crate::curve::{
+    CoseCurve, KEY_TYPE_AKP, KEY_TYPE_EC2, KEY_TYPE_OKP, KEY_TYPE_RSA, KEY_TYPE_SYMMETRIC,
+};
 use crate::ecdsa::{ec2_decompress_y, ec2_is_on_curve, ec2_public_key_for};
 use crate::eddsa::{eddsa_public_key_for, montgomery_public_key_for};
 use crate::errors::{CoseError, Result};
@@ -102,9 +104,10 @@ fn padded(value: &[u8], width: usize, what: &str) -> Result<Vec<u8>> {
 }
 
 fn minimal_rsa_int(value: &[u8], what: &str) -> Result<Vec<u8>> {
-    let first = value.iter().position(|&b| b != 0).ok_or_else(|| {
-        CoseError::new(format!("The {what} of an RSA key must not be zero!"))
-    })?;
+    let first = value
+        .iter()
+        .position(|&b| b != 0)
+        .ok_or_else(|| CoseError::new(format!("The {what} of an RSA key must not be zero!")))?;
     Ok(value[first..].to_vec())
 }
 
@@ -131,9 +134,18 @@ fn other_primes_to_cbor(other: &[RsaOtherPrime]) -> Result<Option<CborValue>> {
         let d = minimal_rsa_int(&p.d, &format!("exponent d_i of {which}"))?;
         let t = minimal_rsa_int(&p.t, &format!("coefficient t_i of {which}"))?;
         arr.push(CborValue::Map(vec![
-            (CborValue::Int(BigInt::from_i64(key_label::R_I)), CborValue::Bytes(r)),
-            (CborValue::Int(BigInt::from_i64(key_label::D_I)), CborValue::Bytes(d)),
-            (CborValue::Int(BigInt::from_i64(key_label::T_I)), CborValue::Bytes(t)),
+            (
+                CborValue::Int(BigInt::from_i64(key_label::R_I)),
+                CborValue::Bytes(r),
+            ),
+            (
+                CborValue::Int(BigInt::from_i64(key_label::D_I)),
+                CborValue::Bytes(d),
+            ),
+            (
+                CborValue::Int(BigInt::from_i64(key_label::T_I)),
+                CborValue::Bytes(t),
+            ),
         ]));
     }
     Ok(Some(CborValue::Array(arr)))
@@ -461,9 +473,8 @@ impl CoseKey {
             .iter()
             .find(|(k, _)| cbor_as_i64(k) == Some(key_label::KEY_TYPE))
             .map(|(_, v)| {
-                cbor_as_i64(v).ok_or_else(|| {
-                    CoseError::new("The key type of a COSE key must be an integer!")
-                })
+                cbor_as_i64(v)
+                    .ok_or_else(|| CoseError::new("The key type of a COSE key must be an integer!"))
             })
             .ok_or_else(|| CoseError::new("A COSE key must have a key type!"))??;
 
@@ -521,7 +532,9 @@ impl CoseKey {
                             key.k = Some(
                                 cbor_as_bytes(v)
                                     .ok_or_else(|| {
-                                        CoseError::new("Symmetric key value k must be a byte string!")
+                                        CoseError::new(
+                                            "Symmetric key value k must be a byte string!",
+                                        )
                                     })?
                                     .to_vec(),
                             );
@@ -567,7 +580,9 @@ impl CoseKey {
                             key.d = Some(
                                 cbor_as_bytes(v)
                                     .ok_or_else(|| {
-                                        CoseError::new("The private scalar d must be a byte string!")
+                                        CoseError::new(
+                                            "The private scalar d must be a byte string!",
+                                        )
                                     })?
                                     .to_vec(),
                             );
@@ -754,9 +769,7 @@ impl CoseKey {
         ) {
             let curve = self.require_curve()?;
             if curve.key_type() != self.key_type || !curve.is_ecdh() {
-                return Err(CoseError::new(
-                    "ECDH requires a compatible EC2 or OKP key!",
-                ));
+                return Err(CoseError::new("ECDH requires a compatible EC2 or OKP key!"));
             }
             return Ok(());
         } else if self.key_type != KEY_TYPE_SYMMETRIC || algorithm.family() == AlgorithmFamily::Hash
@@ -776,13 +789,11 @@ impl CoseKey {
                 self.key_type
             )));
         }
-        self.curve().ok_or_else(|| {
-            match self.curve_id {
-                None => CoseError::new("This COSE key does not name an elliptic curve!"),
-                Some(id) => CoseError::new(format!(
-                    "The elliptic curve {id} of this COSE key is not registered!"
-                )),
-            }
+        self.curve().ok_or_else(|| match self.curve_id {
+            None => CoseError::new("This COSE key does not name an elliptic curve!"),
+            Some(id) => CoseError::new(format!(
+                "The elliptic curve {id} of this COSE key is not registered!"
+            )),
         })
     }
 
@@ -792,7 +803,9 @@ impl CoseKey {
             return Err(CoseError::new("A symmetric COSE key has no public key!"));
         }
         if self.key_type == KEY_TYPE_RSA {
-            return Err(CoseError::new("RSA public keys use modulus n and exponent e!"));
+            return Err(CoseError::new(
+                "RSA public keys use modulus n and exponent e!",
+            ));
         }
         if self.key_type == KEY_TYPE_AKP {
             return self
@@ -891,9 +904,10 @@ impl CoseKey {
 
         let curve = self.require_curve()?;
         let order_size = curve.order_size();
-        let d = self.d.as_deref().ok_or_else(|| {
-            CoseError::new("This COSE key carries no private key material!")
-        })?;
+        let d = self
+            .d
+            .as_deref()
+            .ok_or_else(|| CoseError::new("This COSE key carries no private key material!"))?;
         if d.len() != order_size {
             return Err(CoseError::new(format!(
                 "The private key on '{}' must be {order_size} bytes wide, got {}!",
@@ -1061,31 +1075,58 @@ impl CoseKey {
             }
             KEY_TYPE_RSA => {
                 if let Some(v) = &self.n {
-                    entries.push((CborValue::Int(BigInt::from_i64(key_label::N)), CborValue::Bytes(v.clone())));
+                    entries.push((
+                        CborValue::Int(BigInt::from_i64(key_label::N)),
+                        CborValue::Bytes(v.clone()),
+                    ));
                 }
                 if let Some(v) = &self.e {
-                    entries.push((CborValue::Int(BigInt::from_i64(key_label::E)), CborValue::Bytes(v.clone())));
+                    entries.push((
+                        CborValue::Int(BigInt::from_i64(key_label::E)),
+                        CborValue::Bytes(v.clone()),
+                    ));
                 }
                 if let Some(v) = &self.d {
-                    entries.push((CborValue::Int(BigInt::from_i64(key_label::RSA_D)), CborValue::Bytes(v.clone())));
+                    entries.push((
+                        CborValue::Int(BigInt::from_i64(key_label::RSA_D)),
+                        CborValue::Bytes(v.clone()),
+                    ));
                 }
                 if let Some(v) = &self.p {
-                    entries.push((CborValue::Int(BigInt::from_i64(key_label::P)), CborValue::Bytes(v.clone())));
+                    entries.push((
+                        CborValue::Int(BigInt::from_i64(key_label::P)),
+                        CborValue::Bytes(v.clone()),
+                    ));
                 }
                 if let Some(v) = &self.q {
-                    entries.push((CborValue::Int(BigInt::from_i64(key_label::Q)), CborValue::Bytes(v.clone())));
+                    entries.push((
+                        CborValue::Int(BigInt::from_i64(key_label::Q)),
+                        CborValue::Bytes(v.clone()),
+                    ));
                 }
                 if let Some(v) = &self.dp {
-                    entries.push((CborValue::Int(BigInt::from_i64(key_label::DP)), CborValue::Bytes(v.clone())));
+                    entries.push((
+                        CborValue::Int(BigInt::from_i64(key_label::DP)),
+                        CborValue::Bytes(v.clone()),
+                    ));
                 }
                 if let Some(v) = &self.dq {
-                    entries.push((CborValue::Int(BigInt::from_i64(key_label::DQ)), CborValue::Bytes(v.clone())));
+                    entries.push((
+                        CborValue::Int(BigInt::from_i64(key_label::DQ)),
+                        CborValue::Bytes(v.clone()),
+                    ));
                 }
                 if let Some(v) = &self.q_inv {
-                    entries.push((CborValue::Int(BigInt::from_i64(key_label::Q_INV)), CborValue::Bytes(v.clone())));
+                    entries.push((
+                        CborValue::Int(BigInt::from_i64(key_label::Q_INV)),
+                        CborValue::Bytes(v.clone()),
+                    ));
                 }
                 if let Some(v) = &self.other {
-                    entries.push((CborValue::Int(BigInt::from_i64(key_label::OTHER)), v.clone()));
+                    entries.push((
+                        CborValue::Int(BigInt::from_i64(key_label::OTHER)),
+                        v.clone(),
+                    ));
                 }
             }
             _ => {
@@ -1127,78 +1168,125 @@ impl CoseKey {
 
     /// Deterministic CBOR thumbprint input per RFC 9679 §3 (and RFC 9964 for AKP).
     pub fn thumbprint_input(&self) -> Result<Vec<u8>> {
-        let entries = match self.key_type {
-            KEY_TYPE_EC2 => {
-                let crv = self.curve_id.ok_or_else(|| {
-                    CoseError::new("EC2 thumbprint requires curve, x, and y!")
-                })?;
-                let x = self.x.as_ref().ok_or_else(|| {
-                    CoseError::new("EC2 thumbprint requires curve, x, and y!")
-                })?;
-                let y = self.y.as_ref().ok_or_else(|| {
-                    CoseError::new("EC2 thumbprint requires curve, x, and y!")
-                })?;
-                vec![
-                    (CborValue::Int(BigInt::from_i64(key_label::KEY_TYPE)), CborValue::Int(BigInt::from_i64(self.key_type))),
-                    (CborValue::Int(BigInt::from_i64(key_label::CURVE)), CborValue::Int(BigInt::from_i64(crv))),
-                    (CborValue::Int(BigInt::from_i64(key_label::X)), CborValue::Bytes(x.clone())),
-                    (CborValue::Int(BigInt::from_i64(key_label::Y)), CborValue::Bytes(y.clone())),
-                ]
-            }
-            KEY_TYPE_OKP => {
-                let crv = self.curve_id.ok_or_else(|| {
-                    CoseError::new("OKP thumbprint requires curve and x!")
-                })?;
-                let x = self.x.as_ref().ok_or_else(|| {
-                    CoseError::new("OKP thumbprint requires curve and x!")
-                })?;
-                vec![
-                    (CborValue::Int(BigInt::from_i64(key_label::KEY_TYPE)), CborValue::Int(BigInt::from_i64(self.key_type))),
-                    (CborValue::Int(BigInt::from_i64(key_label::CURVE)), CborValue::Int(BigInt::from_i64(crv))),
-                    (CborValue::Int(BigInt::from_i64(key_label::X)), CborValue::Bytes(x.clone())),
-                ]
-            }
-            KEY_TYPE_AKP => {
-                let alg = self.algorithm.ok_or_else(|| {
-                    CoseError::new("AKP thumbprint requires algorithm and pub!")
-                })?;
-                let pub_key = self.pub_key.as_ref().ok_or_else(|| {
-                    CoseError::new("AKP thumbprint requires algorithm and pub!")
-                })?;
-                vec![
-                    (CborValue::Int(BigInt::from_i64(key_label::KEY_TYPE)), CborValue::Int(BigInt::from_i64(self.key_type))),
-                    (CborValue::Int(BigInt::from_i64(key_label::ALGORITHM)), alg.to_cbor()),
-                    (CborValue::Int(BigInt::from_i64(key_label::PUB)), CborValue::Bytes(pub_key.clone())),
-                ]
-            }
-            KEY_TYPE_RSA => {
-                let n = self.n.as_ref().ok_or_else(|| {
-                    CoseError::new("RSA thumbprint requires modulus n and public exponent e!")
-                })?;
-                let e = self.e.as_ref().ok_or_else(|| {
-                    CoseError::new("RSA thumbprint requires modulus n and public exponent e!")
-                })?;
-                vec![
-                    (CborValue::Int(BigInt::from_i64(key_label::KEY_TYPE)), CborValue::Int(BigInt::from_i64(self.key_type))),
-                    (CborValue::Int(BigInt::from_i64(key_label::N)), CborValue::Bytes(n.clone())),
-                    (CborValue::Int(BigInt::from_i64(key_label::E)), CborValue::Bytes(e.clone())),
-                ]
-            }
-            KEY_TYPE_SYMMETRIC => {
-                let k = self.k.as_ref().ok_or_else(|| {
-                    CoseError::new("Symmetric thumbprint requires key value k!")
-                })?;
-                vec![
-                    (CborValue::Int(BigInt::from_i64(key_label::KEY_TYPE)), CborValue::Int(BigInt::from_i64(self.key_type))),
-                    (CborValue::Int(BigInt::from_i64(key_label::K)), CborValue::Bytes(k.clone())),
-                ]
-            }
-            other => {
-                return Err(CoseError::new(format!(
-                    "The thumbprint of a COSE key of key type {other} is not implemented!"
-                )));
-            }
-        };
+        let entries =
+            match self.key_type {
+                KEY_TYPE_EC2 => {
+                    let crv = self.curve_id.ok_or_else(|| {
+                        CoseError::new("EC2 thumbprint requires curve, x, and y!")
+                    })?;
+                    let x = self.x.as_ref().ok_or_else(|| {
+                        CoseError::new("EC2 thumbprint requires curve, x, and y!")
+                    })?;
+                    let y = self.y.as_ref().ok_or_else(|| {
+                        CoseError::new("EC2 thumbprint requires curve, x, and y!")
+                    })?;
+                    vec![
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::KEY_TYPE)),
+                            CborValue::Int(BigInt::from_i64(self.key_type)),
+                        ),
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::CURVE)),
+                            CborValue::Int(BigInt::from_i64(crv)),
+                        ),
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::X)),
+                            CborValue::Bytes(x.clone()),
+                        ),
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::Y)),
+                            CborValue::Bytes(y.clone()),
+                        ),
+                    ]
+                }
+                KEY_TYPE_OKP => {
+                    let crv = self
+                        .curve_id
+                        .ok_or_else(|| CoseError::new("OKP thumbprint requires curve and x!"))?;
+                    let x = self
+                        .x
+                        .as_ref()
+                        .ok_or_else(|| CoseError::new("OKP thumbprint requires curve and x!"))?;
+                    vec![
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::KEY_TYPE)),
+                            CborValue::Int(BigInt::from_i64(self.key_type)),
+                        ),
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::CURVE)),
+                            CborValue::Int(BigInt::from_i64(crv)),
+                        ),
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::X)),
+                            CborValue::Bytes(x.clone()),
+                        ),
+                    ]
+                }
+                KEY_TYPE_AKP => {
+                    let alg = self.algorithm.ok_or_else(|| {
+                        CoseError::new("AKP thumbprint requires algorithm and pub!")
+                    })?;
+                    let pub_key = self.pub_key.as_ref().ok_or_else(|| {
+                        CoseError::new("AKP thumbprint requires algorithm and pub!")
+                    })?;
+                    vec![
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::KEY_TYPE)),
+                            CborValue::Int(BigInt::from_i64(self.key_type)),
+                        ),
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::ALGORITHM)),
+                            alg.to_cbor(),
+                        ),
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::PUB)),
+                            CborValue::Bytes(pub_key.clone()),
+                        ),
+                    ]
+                }
+                KEY_TYPE_RSA => {
+                    let n = self.n.as_ref().ok_or_else(|| {
+                        CoseError::new("RSA thumbprint requires modulus n and public exponent e!")
+                    })?;
+                    let e = self.e.as_ref().ok_or_else(|| {
+                        CoseError::new("RSA thumbprint requires modulus n and public exponent e!")
+                    })?;
+                    vec![
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::KEY_TYPE)),
+                            CborValue::Int(BigInt::from_i64(self.key_type)),
+                        ),
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::N)),
+                            CborValue::Bytes(n.clone()),
+                        ),
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::E)),
+                            CborValue::Bytes(e.clone()),
+                        ),
+                    ]
+                }
+                KEY_TYPE_SYMMETRIC => {
+                    let k = self.k.as_ref().ok_or_else(|| {
+                        CoseError::new("Symmetric thumbprint requires key value k!")
+                    })?;
+                    vec![
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::KEY_TYPE)),
+                            CborValue::Int(BigInt::from_i64(self.key_type)),
+                        ),
+                        (
+                            CborValue::Int(BigInt::from_i64(key_label::K)),
+                            CborValue::Bytes(k.clone()),
+                        ),
+                    ]
+                }
+                other => {
+                    return Err(CoseError::new(format!(
+                        "The thumbprint of a COSE key of key type {other} is not implemented!"
+                    )));
+                }
+            };
         encode_deterministic(&CborValue::Map(entries))
     }
 
@@ -1209,7 +1297,11 @@ impl CoseKey {
     }
 
     /// Leading `length` bytes of the RFC 9679 thumbprint, suitable as a `kid`.
-    pub fn thumbprint_key_identifier(&self, length: usize, hash: DigestAlgorithm) -> Result<Vec<u8>> {
+    pub fn thumbprint_key_identifier(
+        &self,
+        length: usize,
+        hash: DigestAlgorithm,
+    ) -> Result<Vec<u8>> {
         let full = self.thumbprint(hash)?;
         if length == 0 || length > full.len() {
             return Err(CoseError::new(format!(

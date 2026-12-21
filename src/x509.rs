@@ -137,7 +137,9 @@ impl X509Name {
                 attributes.push(NameAttribute { oid, value: text });
             }
             if rdn.is_empty() {
-                return Err(CoseError::new("A relative distinguished name cannot be empty!"));
+                return Err(CoseError::new(
+                    "A relative distinguished name cannot be empty!",
+                ));
             }
             rdn.sort();
             rdns.push(rdn);
@@ -266,7 +268,8 @@ impl X509Certificate {
         let sig_node = body.read_tag(tag::BIT_STRING)?;
         body.expect_end()?;
 
-        let outer_alg = algorithm_identifier(outer_alg_node, &format!("{what}: signature algorithm"))?;
+        let outer_alg =
+            algorithm_identifier(outer_alg_node, &format!("{what}: signature algorithm"))?;
         let mut fields = der_contents(tbs, format!("{what}: tbsCertificate"));
 
         let version_node = fields.read_optional(context_tag(0))?;
@@ -299,15 +302,14 @@ impl X509Certificate {
         )?;
         let issuer = X509Name::parse(fields.read_tag(tag::SEQUENCE)?, &format!("{what}: issuer"))?;
 
-        let mut validity = der_contents(
-            fields.read_tag(tag::SEQUENCE)?,
-            format!("{what}: validity"),
-        );
+        let mut validity =
+            der_contents(fields.read_tag(tag::SEQUENCE)?, format!("{what}: validity"));
         let not_before = der_time(validity.read_any()?, &format!("{what}: notBefore"))?;
         let not_after = der_time(validity.read_any()?, &format!("{what}: notAfter"))?;
         validity.expect_end()?;
 
-        let subject = X509Name::parse(fields.read_tag(tag::SEQUENCE)?, &format!("{what}: subject"))?;
+        let subject =
+            X509Name::parse(fields.read_tag(tag::SEQUENCE)?, &format!("{what}: subject"))?;
         let (public_key, restricted_to_rsassa_pss) =
             subject_public_key(fields.read_tag(tag::SEQUENCE)?, what)?;
 
@@ -441,8 +443,11 @@ impl X509Certificate {
         }
 
         let sig_bytes = if self.signature_algorithm.family() == AlgorithmFamily::Ecdsa {
-            match raw_ecdsa_signature(&self.signature_value, key.curve(), &self.subject.format_dn())
-            {
+            match raw_ecdsa_signature(
+                &self.signature_value,
+                key.curve(),
+                &self.subject.format_dn(),
+            ) {
                 Ok(raw) => raw,
                 Err(e) => return Verification::not_verified(e.message()),
             }
@@ -673,9 +678,8 @@ fn public_key_of(alg: &AlgId<'_>, bits: &[u8], what: &str) -> Result<CoseKey> {
             )));
         }
         let oid = der_oid(param, &format!("{what}: curve OID"))?;
-        let curve = CoseCurve::from_oid(&oid).ok_or_else(|| {
-            CoseError::new(format!("{what}: unsupported EC curve OID '{oid}'"))
-        })?;
+        let curve = CoseCurve::from_oid(&oid)
+            .ok_or_else(|| CoseError::new(format!("{what}: unsupported EC curve OID '{oid}'")))?;
         return ec_public_key(curve, bits, what);
     }
 
@@ -715,25 +719,13 @@ fn public_key_of(alg: &AlgId<'_>, bits: &[u8], what: &str) -> Result<CoseKey> {
     }
 
     if alg.oid == OID_MLDSA44 {
-        return CoseKey::from_akp_public_key(
-            CoseAlgorithm::MlDsa44,
-            bits,
-            CoseKeyParts::default(),
-        );
+        return CoseKey::from_akp_public_key(CoseAlgorithm::MlDsa44, bits, CoseKeyParts::default());
     }
     if alg.oid == OID_MLDSA65 {
-        return CoseKey::from_akp_public_key(
-            CoseAlgorithm::MlDsa65,
-            bits,
-            CoseKeyParts::default(),
-        );
+        return CoseKey::from_akp_public_key(CoseAlgorithm::MlDsa65, bits, CoseKeyParts::default());
     }
     if alg.oid == OID_MLDSA87 {
-        return CoseKey::from_akp_public_key(
-            CoseAlgorithm::MlDsa87,
-            bits,
-            CoseKeyParts::default(),
-        );
+        return CoseKey::from_akp_public_key(CoseAlgorithm::MlDsa87, bits, CoseKeyParts::default());
     }
 
     if alg.oid == OID_MLDSA44_ED25519 {
@@ -904,10 +896,7 @@ fn parse_extensions(node: Asn1Node<'_>, what: &str) -> Result<ParsedExtensions> 
             OID_KEY_USAGE => {
                 result.key_usage = Some(parse_key_usage(value, what)?);
             }
-            OID_EXT_KEY_USAGE
-            | OID_CERT_POLICIES
-            | OID_SUBJECT_ALT_NAME
-            | OID_NAME_CONSTRAINTS => {
+            OID_EXT_KEY_USAGE | OID_CERT_POLICIES | OID_SUBJECT_ALT_NAME | OID_NAME_CONSTRAINTS => {
                 parse_path_extension(&mut result, &oid, value, is_critical)?;
             }
             OID_POLICY_MAPPINGS | OID_POLICY_CONSTRAINTS | OID_INHIBIT_ANY_POLICY => {
@@ -938,9 +927,9 @@ fn parse_basic_constraints(value: Asn1Node<'_>, what: &str) -> Result<BasicConst
         None => None,
         Some(n) => {
             let v = der_integer(n, &where_str)?;
-            let i = v.to_i64().ok_or_else(|| {
-                CoseError::new("Invalid pathLenConstraint in basicConstraints!")
-            })?;
+            let i = v
+                .to_i64()
+                .ok_or_else(|| CoseError::new("Invalid pathLenConstraint in basicConstraints!"))?;
             if !ca || i < 0 {
                 return Err(CoseError::new(
                     "Invalid pathLenConstraint in basicConstraints!",
@@ -1013,9 +1002,8 @@ fn parse_subtrees(node: Option<Asn1Node<'_>>) -> Result<Vec<GeneralName>> {
     let mut names = Vec::new();
     while !seq.at_end() {
         let mut subtree = der_contents(seq.read_tag(tag::SEQUENCE)?, "GeneralSubtree");
-        let name = parse_general_name(subtree.read_any()?, true)?.ok_or_else(|| {
-            CoseError::new("Unsupported GeneralName in name constraints!")
-        })?;
+        let name = parse_general_name(subtree.read_any()?, true)?
+            .ok_or_else(|| CoseError::new("Unsupported GeneralName in name constraints!"))?;
         subtree.expect_end()?;
         names.push(name);
     }
@@ -1112,13 +1100,18 @@ pub(crate) fn permits_names(constraints: &NameConstraints, cert: &X509Certificat
     }
 
     for name in &names {
-        let same_kind = |other: &GeneralName| {
-            core::mem::discriminant(name) == core::mem::discriminant(other)
-        };
-        let permitted: Vec<&GeneralName> =
-            constraints.permitted.iter().filter(|b| same_kind(b)).collect();
-        let excluded: Vec<&GeneralName> =
-            constraints.excluded.iter().filter(|b| same_kind(b)).collect();
+        let same_kind =
+            |other: &GeneralName| core::mem::discriminant(name) == core::mem::discriminant(other);
+        let permitted: Vec<&GeneralName> = constraints
+            .permitted
+            .iter()
+            .filter(|b| same_kind(b))
+            .collect();
+        let excluded: Vec<&GeneralName> = constraints
+            .excluded
+            .iter()
+            .filter(|b| same_kind(b))
+            .collect();
         if permitted.is_empty() && excluded.is_empty() {
             continue;
         }

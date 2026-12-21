@@ -75,7 +75,11 @@ impl CurveDomain {
 
     fn mod_add(&self, a: &BigUint, b: &BigUint) -> BigUint {
         let s = a + b;
-        if s >= self.p { s - &self.p } else { s }
+        if s >= self.p {
+            s - &self.p
+        } else {
+            s
+        }
     }
 
     fn mod_sub(&self, a: &BigUint, b: &BigUint) -> BigUint {
@@ -318,11 +322,7 @@ fn rfc6979_hash_for(curve: CoseCurve, msg_hash_len: usize) -> DigestAlgorithm {
 
 /// Deterministic RFC 6979 ECDSA signing over `message_hash` (prehashed digest),
 /// returning COSE raw `r || s` with `lowS = false` (un-normalized `s`).
-pub fn ecdsa_sign(
-    curve: CoseCurve,
-    message_hash: &[u8],
-    private_key: &[u8],
-) -> Result<Vec<u8>> {
+pub fn ecdsa_sign(curve: CoseCurve, message_hash: &[u8], private_key: &[u8]) -> Result<Vec<u8>> {
     let dom = CurveDomain::for_curve(curve)?;
     let d = BigUint::from_bytes_be(private_key);
     if d.is_zero() || d >= dom.n {
@@ -502,11 +502,7 @@ pub fn ec2_is_on_curve(curve: CoseCurve, uncompressed: &[u8]) -> bool {
 
 /// Compute the EC2 ECDH shared secret: fixed-width `x` coordinate of `d * Q`
 /// (preserving leading zeroes, RFC 9053 §6.3.1).
-pub fn ec2_ecdh_secret(
-    curve: CoseCurve,
-    private_key: &[u8],
-    public_key: &[u8],
-) -> Result<Vec<u8>> {
+pub fn ec2_ecdh_secret(curve: CoseCurve, private_key: &[u8], public_key: &[u8]) -> Result<Vec<u8>> {
     let dom = CurveDomain::for_curve(curve)?;
     let d = BigUint::from_bytes_be(private_key);
     if d.is_zero() || d >= dom.n {

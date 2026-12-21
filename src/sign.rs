@@ -269,7 +269,10 @@ impl CoseSign {
                 if counted_keys.contains(tp) {
                     continue;
                 }
-                if aliases.iter().any(|k| self.verify(sig, k, options).is_verified()) {
+                if aliases
+                    .iter()
+                    .any(|k| self.verify(sig, k, options).is_verified())
+                {
                     counted_keys.insert(tp.clone());
                     counted_sigs.insert(sig.signature.clone());
                     if counted_keys.len() == threshold {
@@ -289,9 +292,7 @@ impl CoseSign {
     /// Require exactly one valid signature per expected public key.
     pub fn verify_all(&self, keys: &[CoseKey], options: &VerifyOptions<'_>) -> Verification {
         if keys.len() != self.signatures.len() {
-            return Verification::not_verified(
-                "Expected exactly one signature per supplied key!",
-            );
+            return Verification::not_verified("Expected exactly one signature per supplied key!");
         }
         self.verify_threshold(keys, keys.len(), options)
     }
@@ -417,7 +418,13 @@ fn signature_over(
         payload,
         options.external_aad,
     )?;
-    let sig = sign_with(alg, key.curve(), &tbs, signing_mat.as_borrowed(), options.salt)?;
+    let sig = sign_with(
+        alg,
+        key.curve(),
+        &tbs,
+        signing_mat.as_borrowed(),
+        options.salt,
+    )?;
     CoseSignature::new(
         protected_bytes,
         Some(match kid {
