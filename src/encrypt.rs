@@ -230,10 +230,19 @@ impl CoseEncrypt0 {
 
     pub fn parse_bytes_with_limits(input: &[u8], limits: &CoseParseLimits) -> Result<Self> {
         let val = decode_lenient(input, limits)?;
-        Self::parse_cbor(&val)
+        Self::parse_checked(&val)
     }
 
     pub fn parse_cbor(value: &CborValue) -> Result<Self> {
+        Self::parse_cbor_with_limits(value, &CoseParseLimits::DEFAULT)
+    }
+
+    pub fn parse_cbor_with_limits(value: &CborValue, limits: &CoseParseLimits) -> Result<Self> {
+        limits.check_cbor_limits(value)?;
+        Self::parse_checked(value)
+    }
+
+    fn parse_checked(value: &CborValue) -> Result<Self> {
         let (is_tagged, items) = untag(value, COSE_ENCRYPT0_TAG, 3, "COSE_Encrypt0")?;
         let protected_bytes = cbor_as_bytes(&items[0]).ok_or_else(|| {
             CoseError::new("The protected header bucket of COSE_Encrypt0 must be a byte string!")
@@ -394,10 +403,15 @@ impl CoseEncrypt {
 
     pub fn parse_bytes_with_limits(input: &[u8], limits: &CoseParseLimits) -> Result<Self> {
         let val = decode_lenient(input, limits)?;
-        Self::parse_cbor(&val, limits)
+        Self::parse_checked(&val, limits)
     }
 
     pub fn parse_cbor(value: &CborValue, limits: &CoseParseLimits) -> Result<Self> {
+        limits.check_cbor_limits(value)?;
+        Self::parse_checked(value, limits)
+    }
+
+    fn parse_checked(value: &CborValue, limits: &CoseParseLimits) -> Result<Self> {
         let (is_tagged, items) = untag(value, COSE_ENCRYPT_TAG, 4, "COSE_Encrypt")?;
         let protected_bytes = cbor_as_bytes(&items[0]).ok_or_else(|| {
             CoseError::new("The protected header bucket of COSE_Encrypt must be a byte string!")

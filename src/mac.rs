@@ -265,10 +265,15 @@ impl CoseMac {
 
     pub fn parse_bytes_with_limits(input: &[u8], limits: &CoseParseLimits) -> Result<Self> {
         let val = decode_lenient(input, limits)?;
-        Self::parse_cbor(&val, limits)
+        Self::parse_checked(&val, limits)
     }
 
     pub fn parse_cbor(value: &CborValue, limits: &CoseParseLimits) -> Result<Self> {
+        limits.check_cbor_limits(value)?;
+        Self::parse_checked(value, limits)
+    }
+
+    fn parse_checked(value: &CborValue, limits: &CoseParseLimits) -> Result<Self> {
         let (is_tagged, message) = match value {
             CborValue::Tag(tag, inner) => {
                 if *tag != COSE_MAC_TAG {

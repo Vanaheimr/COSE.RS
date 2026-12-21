@@ -414,12 +414,25 @@ impl CoseKey {
 
     /// Parse a COSE_Key from CBOR bytes.
     pub fn parse_bytes(input: &[u8]) -> Result<Self> {
-        let val = decode_lenient(input, &CoseParseLimits::DEFAULT)?;
-        Self::parse_cbor(&val)
+        Self::parse_bytes_with_limits(input, &CoseParseLimits::DEFAULT)
+    }
+
+    pub fn parse_bytes_with_limits(input: &[u8], limits: &CoseParseLimits) -> Result<Self> {
+        let val = decode_lenient(input, limits)?;
+        Self::parse_checked(&val)
     }
 
     /// Parse a COSE_Key from a decoded `CborValue`.
     pub fn parse_cbor(value: &CborValue) -> Result<Self> {
+        Self::parse_cbor_with_limits(value, &CoseParseLimits::DEFAULT)
+    }
+
+    pub fn parse_cbor_with_limits(value: &CborValue, limits: &CoseParseLimits) -> Result<Self> {
+        limits.check_cbor_limits(value)?;
+        Self::parse_checked(value)
+    }
+
+    fn parse_checked(value: &CborValue) -> Result<Self> {
         let CborValue::Map(entries) = value else {
             return Err(CoseError::new(format!(
                 "A COSE key must be a CBOR map, but was a CBOR {}!",

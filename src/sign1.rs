@@ -64,12 +64,26 @@ impl Default for Sign1Options<'_> {
 }
 
 /// Options for verifying a `COSE_Sign1` / `COSE_Sign` / countersignature.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct VerifyOptions<'a> {
     pub external_aad: Option<&'a [u8]>,
     pub detached_payload: Option<&'a [u8]>,
     pub expected_algorithm: Option<CoseAlgorithm>,
     pub also_understood: Vec<CborValue>,
+    /// Maximum number of signatures times supplied keys in multi-key verification.
+    pub max_verification_pairs: usize,
+}
+
+impl Default for VerifyOptions<'_> {
+    fn default() -> Self {
+        Self {
+            external_aad: None,
+            detached_payload: None,
+            expected_algorithm: None,
+            also_understood: Vec::new(),
+            max_verification_pairs: 4096,
+        }
+    }
 }
 
 /// Outcome of verifying a `COSE_Sign1` against a certificate chain (`x5chain`).
@@ -431,6 +445,7 @@ impl CoseSign1 {
             detached_payload: verify_options.detached_payload,
             expected_algorithm: verify_options.expected_algorithm,
             also_understood: understood,
+            ..Default::default()
         };
 
         match self.verify(chain.public_key(), &inner_opts) {
@@ -681,10 +696,15 @@ impl CoseSign1 {
 
     pub fn parse_bytes_with_limits(input: &[u8], limits: &CoseParseLimits) -> Result<Self> {
         let value = decode_lenient(input, limits)?;
-        Self::parse_cbor(&value, limits)
+        Self::parse_checked(&value, limits)
     }
 
     pub fn parse_cbor(value: &CborValue, limits: &CoseParseLimits) -> Result<Self> {
+        limits.check_cbor_limits(value)?;
+        Self::parse_checked(value, limits)
+    }
+
+    fn parse_checked(value: &CborValue, limits: &CoseParseLimits) -> Result<Self> {
         let (is_tagged, message) = match value {
             CborValue::Tag(tag, inner) => {
                 if *tag != COSE_SIGN1_TAG {

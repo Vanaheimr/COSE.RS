@@ -202,6 +202,17 @@ fn countersignatures_and_multi_signer() {
         .unwrap();
     let parsed_multi = CoseSign::parse_bytes(&multi.to_bytes().unwrap()).unwrap();
     let pub_keys = vec![k1.public_key().unwrap(), k2.public_key().unwrap()];
+    let mut budget = VerifyOptions {
+        max_verification_pairs: 4,
+        ..Default::default()
+    };
+    assert!(parsed_multi.verify_all(&pub_keys, &budget).is_verified());
+    budget.max_verification_pairs = 3;
+    assert!(!parsed_multi.verify_all(&pub_keys, &budget).is_verified());
+    assert!(!parsed_multi
+        .verify_threshold(&pub_keys, 1, &budget)
+        .is_verified());
+    assert_eq!(VerifyOptions::default().max_verification_pairs, 4096);
     assert!(parsed_multi
         .verify_all(&pub_keys, &VerifyOptions::default())
         .is_verified());

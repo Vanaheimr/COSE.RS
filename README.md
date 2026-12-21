@@ -309,6 +309,26 @@ assert!(check.is_verified());
 - Standalone golden-vector tests (RFC 9052, RFC 6979, RFC 9338, multi-prime RSA, ML-DSA, Composite, X.509): [tests/golden_vectors.rs](tests/golden_vectors.rs)
 - Throughput benchmark across classical, post-quantum, hybrid, MAC, and AEAD algorithms: [examples/benchmark.rs](examples/benchmark.rs)
 
+## Parsing limits
+
+The per-string limit defaults to 16 MiB (16,777,216 bytes). It applies to each
+byte string and each UTF-8 text string in the outer CBOR item, including map
+keys. Chunks of one indefinite-length string count together. Separate strings
+have separate budgets. Zero permits only empty strings. The whole-message
+limit remains independent (32 MiB by default).
+
+Decoded inputs use their re-encoded size. Each chunk counts towards the
+65,536-item wire budget without adding a nesting level. CBOR depth starts
+at zero and cannot exceed 64. The defaults allow 64 signatures, 128 recipients
+and eight recipient levels. For multi-key verification, `VerifyOptions`
+limits signatures times supplied keys to 4,096 via `max_verification_pairs`.
+
+Use `CoseParseLimits { max_string_bytes: 4096, ..Default::default() }` with
+`parse_bytes_with_limits` for a 4 KiB limit. For decoded CBOR, pass the
+limits to `parse_cbor` or use `parse_cbor_with_limits` on `CoseKey`,
+`CoseMac0` and `CoseEncrypt0`. Existing full struct literals must add
+`max_string_bytes` or use struct update syntax.
+
 ## Development
 
 ```bash

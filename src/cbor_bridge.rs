@@ -23,6 +23,8 @@ use crate::errors::{CoseError, Result};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CoseParseLimits {
     pub max_message_bytes: usize,
+    /// Maximum bytes in one byte or UTF-8 text string, including all chunks.
+    pub max_string_bytes: usize,
     pub max_depth: usize,
     pub max_items: usize,
     pub max_signatures: usize,
@@ -39,12 +41,98 @@ impl Default for CoseParseLimits {
 impl CoseParseLimits {
     pub const DEFAULT: Self = Self {
         max_message_bytes: 32 * 1024 * 1024,
+        max_string_bytes: 16 * 1024 * 1024,
         max_depth: 64,
         max_items: 65_536,
         max_signatures: 64,
         max_recipients: 128,
         max_recipient_depth: 8,
     };
+
+    fn check_string_size(&self, size: usize) -> Result<()> {
+        if size > self.max_string_bytes {
+            return Err(CoseError::new(format!(
+                "COSE string size limit exceeded (maximum {})!",
+                self.max_string_bytes
+            )));
+        }
+        Ok(())
+    }
+
+    /// Check existing CBOR trees before the message parser clones any fields.
+    pub(crate) fn check_cbor_limits(&self, value: &CborValue) -> Result<()> {
+        self.validate()?;
+        self.inspect(value, 0, &mut 0, &mut 0)?;
+        self.check_message_size(encode_preserve(value)?.len())
+    }
+
+    fn validate(&self) -> Result<()> {
+        if self.max_depth > 64 {
+            return Err(CoseError::new("max_depth cannot exceed 64 levels!"));
+        }
+        Ok(())
+    }
+
+    fn check_message_size(&self, size: usize) -> Result<()> {
+        if size > self.max_message_bytes {
+            return Err(CoseError::new(format!(
+                "COSE message size limit exceeded (maximum {})!",
+                self.max_message_bytes
+            )));
+        }
+        Ok(())
+    }
+
+    fn inspect(
+        &self,
+        value: &CborValue,
+        depth: usize,
+        items: &mut usize,
+        minimum: &mut usize,
+    ) -> Result<()> {
+        self.check_item(depth, items)?;
+        let size = match value {
+            CborValue::Bytes(bytes) => bytes.len(),
+            CborValue::Text(text) => text.len(),
+            _ => 0,
+        };
+        self.check_string_size(size)?;
+        *minimum = minimum.saturating_add(1).saturating_add(size);
+        self.check_message_size(*minimum)?;
+        match value {
+            CborValue::Tag(_, inner) => self.inspect(inner, depth + 1, items, minimum)?,
+            CborValue::Array(values) => {
+                for child in values {
+                    self.inspect(child, depth + 1, items, minimum)?;
+                }
+            }
+            CborValue::Map(entries) => {
+                for (key, child) in entries {
+                    self.inspect(key, depth + 1, items, minimum)?;
+                    self.inspect(child, depth + 1, items, minimum)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn check_item(&self, depth: usize, items: &mut usize) -> Result<()> {
+        if depth > self.max_depth {
+            return Err(CoseError::new(format!(
+                "COSE nesting depth limit exceeded (maximum {})!",
+                self.max_depth
+            )));
+        }
+        *items += 1;
+        if *items > self.max_items {
+            return Err(CoseError::new(format!(
+                "COSE item count limit exceeded (maximum {})!",
+                self.max_items
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// Encode a `CborValue` using RFC 8949 Core Deterministic Encoding
@@ -170,14 +258,10 @@ fn encode_preserve_into(value: &CborValue, out: &mut Vec<u8>) -> Result<()> {
 
 /// Lenient RFC 8949 CBOR decoder for COSE wire inputs (accepts non-sorted
 /// maps, non-preferred integer/float encodings, and indefinite-length items)
-/// while enforcing message size, nesting depth, and item count limits.
+/// while enforcing message size, string size, nesting depth, and item count limits.
 pub fn decode_lenient(input: &[u8], limits: &CoseParseLimits) -> Result<CborValue> {
-    if input.len() > limits.max_message_bytes {
-        return Err(CoseError::new(format!(
-            "COSE message size limit exceeded (maximum {})!",
-            limits.max_message_bytes
-        )));
-    }
+    limits.validate()?;
+    limits.check_message_size(input.len())?;
     let mut decoder = LenientDecoder {
         data: input,
         pos: 0,
@@ -268,20 +352,25 @@ impl<'a> LenientDecoder<'a> {
         }
     }
 
+    fn read_chunk(&mut self, major: u8, previous: usize, depth: usize) -> Result<&'a [u8]> {
+        self.limits.check_item(depth, &mut self.items)?;
+        let head = self.next_byte()?;
+        if head >> 5 != major || head & 31 == 31 {
+            return Err(CoseError::new(
+                "Expected a definite string chunk of the same type!",
+            ));
+        }
+        let len = usize::try_from(self.read_arg(head & 31)?)
+            .map_err(|_| CoseError::new("CBOR chunk length overflow!"))?;
+        let total = previous
+            .checked_add(len)
+            .ok_or_else(|| CoseError::new("CBOR string length overflow!"))?;
+        self.limits.check_string_size(total)?;
+        self.read_slice(len)
+    }
+
     fn read_item(&mut self, depth: usize) -> Result<CborValue> {
-        if depth > self.limits.max_depth {
-            return Err(CoseError::new(format!(
-                "COSE nesting depth limit exceeded (maximum {})!",
-                self.limits.max_depth
-            )));
-        }
-        self.items += 1;
-        if self.items > self.limits.max_items {
-            return Err(CoseError::new(format!(
-                "COSE item count limit exceeded (maximum {})!",
-                self.limits.max_items
-            )));
-        }
+        self.limits.check_item(depth, &mut self.items)?;
 
         let initial = self.next_byte()?;
         let major = initial >> 5;
@@ -307,19 +396,14 @@ impl<'a> LenientDecoder<'a> {
                             self.pos += 1;
                             break;
                         }
-                        match self.read_item(depth + 1)? {
-                            CborValue::Bytes(chunk) => buf.extend_from_slice(&chunk),
-                            _ => {
-                                return Err(CoseError::new(
-                                    "Non-bytes chunk in indefinite byte string!",
-                                ));
-                            }
-                        }
+                        let chunk = self.read_chunk(2, buf.len(), depth)?;
+                        buf.extend_from_slice(chunk);
                     }
                     Ok(CborValue::Bytes(buf))
                 } else {
                     let len = usize::try_from(self.read_arg(ai)?)
                         .map_err(|_| CoseError::new("CBOR byte string length overflow!"))?;
+                    self.limits.check_string_size(len)?;
                     let slice = self.read_slice(len)?;
                     Ok(CborValue::Bytes(slice.to_vec()))
                 }
@@ -335,19 +419,16 @@ impl<'a> LenientDecoder<'a> {
                             self.pos += 1;
                             break;
                         }
-                        match self.read_item(depth + 1)? {
-                            CborValue::Text(chunk) => s.push_str(&chunk),
-                            _ => {
-                                return Err(CoseError::new(
-                                    "Non-text chunk in indefinite text string!",
-                                ));
-                            }
-                        }
+                        let chunk = self.read_chunk(3, s.len(), depth)?;
+                        let text = std::str::from_utf8(chunk)
+                            .map_err(|_| CoseError::new("Invalid UTF-8 in CBOR text chunk!"))?;
+                        s.push_str(text);
                     }
                     Ok(CborValue::Text(s))
                 } else {
                     let len = usize::try_from(self.read_arg(ai)?)
                         .map_err(|_| CoseError::new("CBOR text string length overflow!"))?;
+                    self.limits.check_string_size(len)?;
                     let slice = self.read_slice(len)?;
                     let text = std::str::from_utf8(slice)
                         .map_err(|_| CoseError::new("Invalid UTF-8 in CBOR text string!"))?;
