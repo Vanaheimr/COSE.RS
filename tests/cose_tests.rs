@@ -173,6 +173,131 @@ fn pqc_mldsa_and_composite_sign_verify() {
 }
 
 #[test]
+fn signature_rows_preserve_key_indices_aliases_and_reasons() {
+    let signer = |seed| {
+        CoseKey::from_private_scalar(
+            CoseCurve::Ed25519,
+            &[seed; 32],
+            CoseKeyParts {
+                algorithm: Some(CoseAlgorithm::Ed25519),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    let first = signer(1);
+    let second = signer(2);
+    let msg = CoseSign::sign(b"content", &first, &Sign1Options::default())
+        .unwrap()
+        .add_signature(&second, &Sign1Options::default(), None)
+        .unwrap();
+    let keys = [
+        second.public_key().unwrap(),
+        first.public_key().unwrap(),
+        second.public_key().unwrap(),
+    ];
+    let opts = VerifyOptions {
+        max_verification_pairs: 6,
+        ..Default::default()
+    };
+    let rows: Vec<vanaheimr_cose::SignatureVerification> =
+        msg.verify_signatures(&keys, &opts).unwrap();
+    assert_eq!(rows.len(), 2);
+    for (i, row) in rows.iter().enumerate() {
+        assert_eq!(row.signature_index, i);
+        assert_eq!(row.results.len(), keys.len());
+        for (j, key) in keys.iter().enumerate() {
+            let cell: &vanaheimr_cose::KeyVerification = &row.results[j];
+            assert_eq!(cell.key_index, j);
+            assert_eq!(cell.verified, (i == 0) == (j == 1));
+            let single = msg.verify(&msg.signatures[i], key, &opts);
+            assert_eq!(cell.verified, single.is_verified());
+            assert_eq!(cell.reason.as_deref(), single.reason());
+            assert_eq!(cell.reason.is_some(), !cell.verified);
+        }
+    }
+    let empty = msg
+        .verify_signatures(
+            &[],
+            &VerifyOptions {
+                max_verification_pairs: 0,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(empty.len(), 2);
+    assert!(empty.iter().all(|row| row.results.is_empty()));
+}
+
+#[test]
+fn signature_rows_check_budget_before_aad_and_report_detached_payload_errors() {
+    let key = CoseKey::from_private_scalar(
+        CoseCurve::Ed25519,
+        &[3; 32],
+        CoseKeyParts {
+            algorithm: Some(CoseAlgorithm::Ed25519),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let payload = b"content";
+    let msg = CoseSign::sign(
+        payload,
+        &key,
+        &Sign1Options {
+            external_aad: Some(b"one"),
+            detach_payload: true,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .add_signature(
+        &key,
+        &Sign1Options {
+            external_aad: Some(b"two"),
+            ..Default::default()
+        },
+        Some(payload),
+    )
+    .unwrap();
+    let keys = [key.public_key().unwrap()];
+    let mut opts = VerifyOptions {
+        max_verification_pairs: 1,
+        ..Default::default()
+    };
+    let error = msg
+        .verify_signatures_with_aad(&keys, &opts, |_, _| -> Option<&[u8]> {
+            panic!("AAD requested before the pair check")
+        })
+        .unwrap_err();
+    assert!(error.message().contains("max_verification_pairs"));
+    opts.max_verification_pairs = 2;
+    for row in msg.verify_signatures(&keys, &opts).unwrap() {
+        assert!(!row.results[0].verified);
+        assert!(row.results[0]
+            .reason
+            .as_deref()
+            .unwrap()
+            .contains("detached"));
+    }
+    opts.detached_payload = Some(payload);
+    opts.external_aad = Some(b"one");
+    let shared = msg.verify_signatures(&keys, &opts).unwrap();
+    assert!(shared[0].results[0].verified);
+    assert!(!shared[1].results[0].verified);
+    let mut calls = Vec::new();
+    let rows = msg
+        .verify_signatures_with_aad(&keys, &opts, |sig, i| {
+            assert_eq!(sig, &msg.signatures[i]);
+            calls.push(i);
+            Some([b"one", b"two"][i])
+        })
+        .unwrap();
+    assert_eq!(calls, [0, 1]);
+    assert!(rows.iter().all(|row| row.results[0].verified));
+}
+
+#[test]
 fn countersignatures_and_multi_signer() {
     let k1 = CoseKey::from_private_scalar(
         CoseCurve::P256,

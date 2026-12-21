@@ -30,6 +30,22 @@ pub const COSE_SIGN_TAG: u64 = 98;
 /// Context string for `COSE_Sign` `Sig_structure` (RFC 9052 §4.4).
 pub const SIGNATURE_CONTEXT: &str = "Signature";
 
+/// One verification outcome in caller key order. Contains no key material.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyVerification {
+    pub key_index: usize,
+    pub verified: bool,
+    /// Present only on failure.
+    pub reason: Option<String>,
+}
+
+/// The results for one signature in wire order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignatureVerification {
+    pub signature_index: usize,
+    pub results: Vec<KeyVerification>,
+}
+
 /// A multi-signer `COSE_Sign` message (RFC 9052 §4.1).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CoseSign {
@@ -169,13 +185,21 @@ impl CoseSign {
                 "The given signature is not one of the signatures of this COSE_Sign message!",
             );
         }
+        self.verifier_for(signature, options, options.external_aad)(key)
+    }
+
+    fn prepare_payload<'a>(
+        &'a self,
+        signature: &CoseSignature,
+        options: &VerifyOptions<'a>,
+    ) -> core::result::Result<&'a [u8], Verification> {
         let body_crit = verify_critical_header_parameters(
             &self.protected_header,
             &self.unprotected_header,
             &options.also_understood,
         );
         if !body_crit.is_verified() {
-            return body_crit;
+            return Err(body_crit);
         }
         let sig_crit = verify_critical_header_parameters(
             &signature.protected_header,
@@ -183,35 +207,110 @@ impl CoseSign {
             &options.also_understood,
         );
         if !sig_crit.is_verified() {
-            return sig_crit;
+            return Err(sig_crit);
         }
-        let payload = match resolve_payload(
+        resolve_payload(
             self.payload.as_deref(),
             options.detached_payload,
             "this COSE_Sign message",
-        ) {
-            Ok(p) => p,
-            Err(r) => return Verification::not_verified(r),
-        };
-        let alg = match resolve_algorithm(
-            &signature.protected_header,
-            &signature.unprotected_header,
-            options.expected_algorithm.or(key.algorithm),
-            "This signature of a COSE_Sign message",
-        ) {
-            Ok(a) => a,
-            Err(r) => return Verification::not_verified(r),
-        };
-        let tbs = match Self::to_be_signed_bytes(
-            &self.protected_header_bytes,
-            &signature.protected_header_bytes,
-            payload,
-            options.external_aad,
-        ) {
-            Ok(b) => b,
-            Err(e) => return Verification::not_verified(e.message()),
-        };
-        verify_signature(alg, key, &tbs, &signature.signature)
+        )
+        .map_err(Verification::not_verified)
+    }
+
+    // Keep the algorithm decision per key but encode Sig_structure only once per row.
+    fn verifier_for<'a>(
+        &'a self,
+        signature: &'a CoseSignature,
+        options: &'a VerifyOptions<'_>,
+        external_aad: Option<&'a [u8]>,
+    ) -> impl Fn(&CoseKey) -> Verification + 'a {
+        let payload = self.prepare_payload(signature, options);
+        let signed = std::cell::OnceCell::new();
+        move |key| {
+            let payload = match &payload {
+                Ok(bytes) => *bytes,
+                Err(failure) => return failure.clone(),
+            };
+            let alg = match resolve_algorithm(
+                &signature.protected_header,
+                &signature.unprotected_header,
+                options.expected_algorithm.or(key.algorithm),
+                "This signature of a COSE_Sign message",
+            ) {
+                Ok(a) => a,
+                Err(r) => return Verification::not_verified(r),
+            };
+            let tbs = signed.get_or_init(|| {
+                Self::to_be_signed_bytes(
+                    &self.protected_header_bytes,
+                    &signature.protected_header_bytes,
+                    payload,
+                    external_aad,
+                )
+            });
+            match tbs {
+                Ok(bytes) => verify_signature(alg, key, bytes, &signature.signature),
+                Err(e) => Verification::not_verified(e.message()),
+            }
+        }
+    }
+
+    fn check_pairs(&self, keys: &[CoseKey], options: &VerifyOptions<'_>) -> Result<()> {
+        if self
+            .signatures
+            .len()
+            .checked_mul(keys.len())
+            .is_none_or(|pairs| pairs > options.max_verification_pairs)
+        {
+            return Err(CoseError::new(
+                "The number of signature and key pairs exceeds max_verification_pairs!",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Check every signature against every key, keeping aliases and failure reasons.
+    /// Indices start at zero. Exceeding the pair budget returns a `CoseError`.
+    pub fn verify_signatures(
+        &self,
+        keys: &[CoseKey],
+        options: &VerifyOptions<'_>,
+    ) -> Result<Vec<SignatureVerification>> {
+        self.verify_signatures_with_aad(keys, options, |_, _| options.external_aad)
+    }
+
+    /// Override the common AAD once per signature, after checking the pair budget.
+    pub fn verify_signatures_with_aad<A: AsRef<[u8]>>(
+        &self,
+        keys: &[CoseKey],
+        options: &VerifyOptions<'_>,
+        mut external_aad_for_signature: impl FnMut(&CoseSignature, usize) -> Option<A>,
+    ) -> Result<Vec<SignatureVerification>> {
+        self.check_pairs(keys, options)?;
+        let mut rows = Vec::with_capacity(self.signatures.len());
+        for (signature_index, signature) in self.signatures.iter().enumerate() {
+            let aad = external_aad_for_signature(signature, signature_index);
+            let verify_key = self.verifier_for(signature, options, aad.as_ref().map(AsRef::as_ref));
+            let mut results = Vec::with_capacity(keys.len());
+            for (key_index, key) in keys.iter().enumerate() {
+                let outcome = verify_key(key);
+                let verified = outcome.is_verified();
+                let reason = match outcome {
+                    Verification::Verified => None,
+                    Verification::NotVerified { reason } => Some(reason),
+                };
+                results.push(KeyVerification {
+                    key_index,
+                    verified,
+                    reason,
+                });
+            }
+            rows.push(SignatureVerification {
+                signature_index,
+                results,
+            });
+        }
+        Ok(rows)
     }
 
     /// Return the first signature verified by `key`.
@@ -237,11 +336,8 @@ impl CoseSign {
             );
         }
 
-        // A valid threshold implies a non-empty signature list.
-        if keys.len() > options.max_verification_pairs / self.signatures.len() {
-            return Verification::not_verified(
-                "The number of signature and key pairs exceeds max_verification_pairs!",
-            );
+        if let Err(error) = self.check_pairs(keys, options) {
+            return Verification::not_verified(error.message());
         }
         let mut candidates: BTreeMap<Vec<u8>, Vec<&CoseKey>> = BTreeMap::new();
         for key in keys {
@@ -265,14 +361,12 @@ impl CoseSign {
             if counted_sigs.contains(&sig.signature) {
                 continue;
             }
+            let verify_key = self.verifier_for(sig, options, options.external_aad);
             for (tp, aliases) in &candidates {
                 if counted_keys.contains(tp) {
                     continue;
                 }
-                if aliases
-                    .iter()
-                    .any(|k| self.verify(sig, k, options).is_verified())
-                {
+                if aliases.iter().any(|k| verify_key(k).is_verified()) {
                     counted_keys.insert(tp.clone());
                     counted_sigs.insert(sig.signature.clone());
                     if counted_keys.len() == threshold {

@@ -13,7 +13,7 @@ Designed for byte-for-byte cross-implementation interoperability with **[COSE.NE
 
 - **COSE Structures** (RFC 9052, RFC 9338, RFC 9360, RFC 9679)
   - `COSE_Sign1` (tag 18) with RFC 9338 v2 countersignatures (`label 11`), RFC 8152 v1 countersignatures (`label 7`), detached payloads, external AAD, `crit` enforcement, and `x5chain` / `x5t` verification
-  - `COSE_Sign` (tag 98) multi-signer messages (`verify_any`, `verify_all`, `verify_threshold`)
+  - `COSE_Sign` (tag 98) multi-signer messages (`verify_any`, `verify_signatures`, `verify_all`, `verify_threshold`)
   - `COSE_Mac0` (tag 17) & `COSE_Mac` (tag 97)
   - `COSE_Encrypt0` (tag 16) & `COSE_Encrypt` (tag 96) with `COSE_recipient` nesting
   - `COSE_Key` (EC2, OKP, RSA incl. multi-prime, Symmetric, AKP) with RFC 9679 COSE Key Thumbprints
@@ -173,8 +173,22 @@ let authorized = [k1.public_key()?, k2.public_key()?, k3.public_key()?];
 
 assert!(received.verify_threshold(&authorized, 2, &VerifyOptions::default()).is_verified());
 assert!(!received.verify_all(&authorized, &VerifyOptions::default()).is_verified());
+
+let rows = received.verify_signatures(&authorized, &VerifyOptions::default())?;
+assert!(rows[0].results[0].verified);
+assert!(rows[1].results[1].verified);
+assert!(!rows[0].results[2].verified);
+assert!(rows[0].results[2].reason.is_some());
 # Ok::<(), vanaheimr_cose::CoseError>(())
 ```
+
+Each `SignatureVerification` contains a zero-based `signature_index` in wire
+order and a `results` entry for each supplied key, including duplicates.
+Each `KeyVerification` stores `key_index`, `verified` and an optional failure
+`reason`, with no key material. Use `verify_signatures_with_aad` to supply
+a callback such as `|_, i| Some(aad[i].as_slice())` instead of shared AAD.
+Exceeding `max_verification_pairs` returns `Err` before invoking the callback.
+Use `verify_threshold` to count distinct signers.
 
 ### 5. Symmetric Authentication (`COSE_Mac0`, Tag 17)
 

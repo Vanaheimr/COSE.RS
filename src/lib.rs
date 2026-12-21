@@ -82,7 +82,7 @@ pub use recipient::{
     key_wrap_algorithm_for, AgreedRecipient, CoseRecipient, EcdhRecipientOptions, RecipientOptions,
 };
 pub use rsa::{RsaOtherPrime, RsaPrivateKey, RsaPublicKey, RsaScheme, RSA_MINIMUM_MODULUS_BITS};
-pub use sign::{CoseSign, COSE_SIGN_TAG};
+pub use sign::{CoseSign, KeyVerification, SignatureVerification, COSE_SIGN_TAG};
 pub use sign1::{
     CertificateChainVerification, CoseSign1, Sign1Options, VerifyOptions, COSE_SIGN1_TAG,
     COUNTERSIGNATURE_CONTEXT, RFC8152_COUNTERSIGNATURE_CONTEXT, SIGNATURE_CONTEXT,
