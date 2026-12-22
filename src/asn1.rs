@@ -344,28 +344,26 @@ pub fn der_string(node: Asn1Node<'_>, what: &str) -> Result<String> {
         }
         tag::TELETEX_STRING => Ok(node.content.iter().map(|&b| b as char).collect()),
         tag::BMP_STRING => {
-            if node.content.len() % 2 != 0 {
+            let (pairs, remainder) = node.content.as_chunks::<2>();
+            if !remainder.is_empty() {
                 return Err(CoseError::new(format!(
                     "{what}: BMPString must have even byte length"
                 )));
             }
-            let units: Vec<u16> = node
-                .content
-                .chunks_exact(2)
-                .map(|c| u16::from_be_bytes([c[0], c[1]]))
-                .collect();
+            let units: Vec<u16> = pairs.iter().copied().map(u16::from_be_bytes).collect();
             String::from_utf16(&units)
                 .map_err(|_| CoseError::new(format!("{what}: invalid UTF-16BE in BMPString")))
         }
         tag::UNIVERSAL_STRING => {
-            if node.content.len() % 4 != 0 {
+            let (quads, remainder) = node.content.as_chunks::<4>();
+            if !remainder.is_empty() {
                 return Err(CoseError::new(format!(
                     "{what}: UniversalString must have length divisible by 4"
                 )));
             }
             let mut out = String::new();
-            for c in node.content.chunks_exact(4) {
-                let cp = u32::from_be_bytes([c[0], c[1], c[2], c[3]]);
+            for &bytes in quads {
+                let cp = u32::from_be_bytes(bytes);
                 let ch = char::from_u32(cp).ok_or_else(|| {
                     CoseError::new(format!("{what}: 0x{cp:x} is not a valid Unicode scalar"))
                 })?;

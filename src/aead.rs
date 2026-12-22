@@ -162,7 +162,7 @@ pub fn chacha_poly_decrypt(
 
 /// AES Key Wrap (RFC 3394) for 16, 24, or 32-byte KEKs.
 pub fn aes_key_wrap(kek: &[u8], plaintext_key: &[u8]) -> Result<Vec<u8>> {
-    if plaintext_key.len() < 16 || plaintext_key.len() % 8 != 0 {
+    if plaintext_key.len() < 16 || !plaintext_key.len().is_multiple_of(8) {
         return Err(CoseError::new(format!(
             "AES key wrap requires plaintext to be a multiple of 8 bytes and at least 16 bytes, got {}!",
             plaintext_key.len()
@@ -193,7 +193,7 @@ pub fn aes_key_wrap(kek: &[u8], plaintext_key: &[u8]) -> Result<Vec<u8>> {
 
 /// AES Key Unwrap (RFC 3394). Returns `None` if integrity check fails or lengths are invalid.
 pub fn aes_key_unwrap(kek: &[u8], wrapped: &[u8]) -> Option<Vec<u8>> {
-    if wrapped.len() < 24 || wrapped.len() % 8 != 0 {
+    if wrapped.len() < 24 || !wrapped.len().is_multiple_of(8) {
         return None;
     }
     let mut out = vec![0u8; wrapped.len() - 8];

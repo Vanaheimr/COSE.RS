@@ -1,6 +1,6 @@
 use metrological_cbor::cbor::CborValue;
 use vanaheimr_cose::{
-    asn1::{der_boolean, der_integer, DerCursor, UtcTimestamp},
+    asn1::{der_boolean, der_integer, der_string, DerCursor, UtcTimestamp},
     ecdsa::{ec2_decompress_y, ec2_ecdh_secret, ec2_public_key_for},
     eddsa::eddsa_verify,
     header_label, int_label, text_label, CoseAlgorithm, CoseCurve, CoseEncrypt, CoseEncrypt0,
@@ -507,6 +507,20 @@ fn mac0_mac_encrypt0_encrypt_and_ecdh() {
     assert!(parsed_mac
         .verify(&kek, &MacVerifyOptions::default())
         .is_verified());
+}
+
+#[test]
+fn der_strings_decode_big_endian_units_and_reject_partial_or_invalid_code_points() {
+    let decode = |bytes: &[u8]| {
+        let node = DerCursor::new(bytes, "name").read_any().unwrap();
+        der_string(node, "name")
+    };
+    assert_eq!(decode(&[0x1e, 4, 0, 65, 0x20, 0xac]).unwrap(), "A€");
+    assert_eq!(decode(&[0x1c, 4, 0, 1, 0xf6, 0]).unwrap(), "😀");
+    assert!(decode(&[0x1e, 3, 0, 65, 0]).is_err());
+    assert!(decode(&[0x1c, 5, 0, 0, 0, 65, 0]).is_err());
+    assert!(decode(&[0x1e, 2, 0xd8, 0]).is_err());
+    assert!(decode(&[0x1c, 4, 0, 0x11, 0, 0]).is_err());
 }
 
 #[test]

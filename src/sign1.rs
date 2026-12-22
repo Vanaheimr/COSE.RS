@@ -88,6 +88,10 @@ impl Default for VerifyOptions<'_> {
 
 /// Outcome of verifying a `COSE_Sign1` against a certificate chain (`x5chain`).
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Verified exposes an owned X509Certificate. Boxing it would break the public API."
+)]
 pub enum CertificateChainVerification {
     Verified { signer: X509Certificate },
     NotVerified { reason: String },

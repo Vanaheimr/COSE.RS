@@ -25,7 +25,7 @@ use vanaheimr_cose::{
 
 fn unhex(s: &str) -> Vec<u8> {
     let clean: String = s.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(clean.len() % 2 == 0, "odd hex length");
+    assert!(clean.len().is_multiple_of(2), "odd hex length");
     (0..clean.len())
         .step_by(2)
         .map(|i| u8::from_str_radix(&clean[i..i + 2], 16).unwrap())
@@ -208,7 +208,7 @@ fn rfc9052_appendix_c11_and_c12_cose_sign_multi_signer() {
         )
         .is_verified());
     assert!(!two
-        .verify_threshold(&[pub11.clone()], 2, &VerifyOptions::default())
+        .verify_threshold(std::slice::from_ref(&pub11), 2, &VerifyOptions::default())
         .is_verified());
     assert_eq!(hex_upper(&two.to_bytes().unwrap()), TWO_SIGNERS);
 }
@@ -447,7 +447,9 @@ fn x509_chain_validation_expiry_and_non_ca_rejection() {
 
     // Valid BrainpoolP256r1 -> P-256 chain
     let chain = CoseCertificateChain::new(vec![meter.clone(), intermediate.clone()]).unwrap();
-    assert!(chain.validate(&[root.clone()], &opts).is_verified());
+    assert!(chain
+        .validate(std::slice::from_ref(&root), &opts)
+        .is_verified());
 
     // CBOR x5chain roundtrip + x5t thumbprint match
     let parsed_chain = CoseCertificateChain::from_cbor(&chain.to_cbor()).unwrap();
@@ -458,7 +460,9 @@ fn x509_chain_validation_expiry_and_non_ca_rejection() {
 
     // Expired leaf is rejected
     let expired_chain = CoseCertificateChain::new(vec![expired, intermediate]).unwrap();
-    assert!(!expired_chain.validate(&[root.clone()], &opts).is_verified());
+    assert!(!expired_chain
+        .validate(std::slice::from_ref(&root), &opts)
+        .is_verified());
 
     // Non-CA issuer is rejected
     let non_ca_chain = CoseCertificateChain::new(vec![meter_under_non_ca, not_a_ca]).unwrap();

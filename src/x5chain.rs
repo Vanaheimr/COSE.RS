@@ -278,8 +278,7 @@ fn validate_path(path: &[&X509Certificate], options: &ChainValidationOptions) ->
             if !cert.is_certificate_authority() {
                 return Verification::not_verified("Only a CA may impose name constraints!");
             }
-            for child in 0..index {
-                let below = path[child];
+            for (child, &below) in path[..index].iter().enumerate() {
                 if child != 0 && below.issuer.equivalent_to(&below.subject) {
                     continue;
                 }
