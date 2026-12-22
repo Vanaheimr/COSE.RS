@@ -317,6 +317,11 @@ assert!(check.is_verified());
 # }
 ```
 
+A chain may hold 16 certificates by default. Set `ChainValidationOptions::max_certificates` for another
+limit. A trust anchor counts only when the chain includes it. A longer chain
+fails before any of its certificates is read. Signatures are checked from the
+trust anchor down to the signer.
+
 ## Documentation & Benchmarks
 
 - Full API overview: [docs/api.md](docs/api.md)

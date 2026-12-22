@@ -19,7 +19,7 @@ use crate::key::CoseKey;
 use crate::x509::{key_usage, permits_names, X509Certificate};
 
 /// Options controlling RFC 5280 certificate chain validation.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ChainValidationOptions {
     /// Timestamp at which validity periods are checked (defaults to `UtcTimestamp::now()`).
     pub at: Option<UtcTimestamp>,
@@ -27,6 +27,31 @@ pub struct ChainValidationOptions {
     pub required_extended_key_usage: Option<String>,
     /// Required explicit Certificate Policy OID.
     pub required_certificate_policy: Option<String>,
+    /// Maximum certificates in the chain (16 by default), checked before any signature.
+    /// A trust anchor counts only when the chain includes it.
+    pub max_certificates: usize,
+}
+
+impl Default for ChainValidationOptions {
+    fn default() -> Self {
+        Self {
+            at: None,
+            required_extended_key_usage: None,
+            required_certificate_policy: None,
+            max_certificates: 16,
+        }
+    }
+}
+
+/// Refuse an oversized chain. Internal, so that a message can ask before it reads any DER.
+pub(crate) fn check_chain_length(count: usize, options: &ChainValidationOptions) -> Verification {
+    if count > options.max_certificates {
+        return Verification::not_verified(format!(
+            "The certificate chain holds {count} certificates, which exceeds max_certificates ({})!",
+            options.max_certificates
+        ));
+    }
+    Verification::verified()
 }
 
 /// An ordered `COSE_X509` certificate chain (RFC 9360 §2, end-entity first).
@@ -115,6 +140,11 @@ impl CoseCertificateChain {
         trust_anchors: &[X509Certificate],
         options: &ChainValidationOptions,
     ) -> Verification {
+        let length = check_chain_length(self.certificates.len(), options);
+        if !length.is_verified() {
+            return length;
+        }
+
         let at = options.at.unwrap_or_else(UtcTimestamp::now);
 
         if trust_anchors.is_empty() {
@@ -130,18 +160,6 @@ impl CoseCertificateChain {
             }
         }
 
-        for i in 0..self.certificates.len() - 1 {
-            let issuer = &self.certificates[i + 1];
-            let issued = self.certificates[i].verify_signed_by(issuer);
-            if !issued.is_verified() {
-                return issued;
-            }
-            let allowed = may_issue(issuer);
-            if !allowed.is_verified() {
-                return allowed;
-            }
-        }
-
         if !self.end_entity().allows(key_usage::DIGITAL_SIGNATURE) {
             return Verification::not_verified(format!(
                 "The end-entity certificate '{}' is not allowed to create digital signatures!",
@@ -151,6 +169,10 @@ impl CoseCertificateChain {
 
         let last = self.certificates.last().unwrap();
         if trust_anchors.iter().any(|anchor| anchor.equals(last)) {
+            let links = self.verify_links();
+            if !links.is_verified() {
+                return links;
+            }
             let path: Vec<&X509Certificate> = self.certificates.iter().collect();
             return validate_path(&path, options);
         }
@@ -159,6 +181,8 @@ impl CoseCertificateChain {
             "The certificate chain ends at '{}', which is neither a trust anchor nor issued by one!",
             last.subject
         ));
+        // The links below do not depend on the candidate anchor, so check them once.
+        let mut links_checked = false;
         for issuer in trust_anchors {
             if !last.issuer.equivalent_to(&issuer.subject) {
                 continue;
@@ -167,6 +191,13 @@ impl CoseCertificateChain {
             if !issued.is_verified() {
                 failure = issued;
                 continue;
+            }
+            if !links_checked {
+                let links = self.verify_links();
+                if !links.is_verified() {
+                    return links;
+                }
+                links_checked = true;
             }
             let valid = issuer.is_valid_at(at);
             if !valid.is_verified() {
@@ -187,6 +218,25 @@ impl CoseCertificateChain {
             failure = res;
         }
         failure
+    }
+
+    /// Check that each certificate was issued by the next one, from the anchor's end downwards.
+    ///
+    /// An issuer is authenticated before its key checks anything, so a sender without a
+    /// certified key cannot make this verify a long chain of its own certificates.
+    fn verify_links(&self) -> Verification {
+        for pair in self.certificates.windows(2).rev() {
+            let (certificate, issuer) = (&pair[0], &pair[1]);
+            let allowed = may_issue(issuer);
+            if !allowed.is_verified() {
+                return allowed;
+            }
+            let issued = certificate.verify_signed_by(issuer);
+            if !issued.is_verified() {
+                return issued;
+            }
+        }
+        Verification::verified()
     }
 }
 

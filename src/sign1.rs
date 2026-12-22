@@ -22,7 +22,9 @@ use crate::key::CoseKey;
 use crate::labels::{header_label, int_label};
 use crate::signature::CoseSignature;
 use crate::x509::X509Certificate;
-use crate::x5chain::{ChainValidationOptions, CoseCertificateChain, CoseCertificateHash};
+use crate::x5chain::{
+    check_chain_length, ChainValidationOptions, CoseCertificateChain, CoseCertificateHash,
+};
 
 /// CBOR tag for `COSE_Sign1` (RFC 9052 §2).
 pub const COSE_SIGN1_TAG: u64 = 18;
@@ -391,6 +393,19 @@ impl CoseSign1 {
         );
         if let Verification::NotVerified { reason } = crit {
             return CertificateChainVerification::NotVerified { reason };
+        }
+
+        // Count before reading: the DER of every certificate is parsed below.
+        let carried = self
+            .protected_header
+            .get_int(header_label::X5_CHAIN)
+            .or_else(|| self.unprotected_header.get_int(header_label::X5_CHAIN));
+        if let Some(CborValue::Array(items)) = carried {
+            if let Verification::NotVerified { reason } =
+                check_chain_length(items.len(), chain_options)
+            {
+                return CertificateChainVerification::NotVerified { reason };
+            }
         }
 
         let chain = match self.certificate_chain() {
