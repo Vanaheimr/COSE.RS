@@ -32,6 +32,13 @@ pub struct ChainValidationOptions {
     /// Maximum certificates in the chain (16 by default), checked before any signature.
     /// A trust anchor counts only when the chain includes it.
     pub max_certificates: usize,
+    /// Refuse a signer whose protected header holds neither `x5chain` nor `x5t` (default `false`).
+    ///
+    /// RFC 9360 §2 requires the end-entity certificate to be integrity protected. The default
+    /// accepts such a message, because the certificate may be protected through the external
+    /// AAD, which only the application knows. Read by the `verify_with_certificate_chain`
+    /// methods alone: `CoseCertificateChain::validate` sees no message.
+    pub require_protected_certificate: bool,
 }
 
 impl Default for ChainValidationOptions {
@@ -41,6 +48,7 @@ impl Default for ChainValidationOptions {
             required_extended_key_usage: None,
             required_certificate_policy: None,
             max_certificates: 16,
+            require_protected_certificate: false,
         }
     }
 }

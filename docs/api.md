@@ -67,7 +67,7 @@ CBOR roundtrips: `key.to_bytes()`, `CoseKey::parse_bytes(&bytes)`.
 ## 5. X.509 & Strict DER (`X509Certificate`, `CoseCertificateChain`)
 
 - `X509Certificate::parse(der)` — strict ASN.1 DER parser rejecting non-minimal / BER encodings.
-- `CoseCertificateChain::from_cbor(&value)` / `chain.validate(&trust_anchors, &ChainValidationOptions { at: Some(UtcTimestamp::from_ymd_hms(...)), ..Default::default() })` — enforces validity periods, CA basic constraints, `pathLenConstraint`, `keyUsage`, `extendedKeyUsage`, `certificatePolicies`, `nameConstraints`, and RSASSA-PSS key parameters. `max_certificates` (16 by default) limits the chain before any signature is checked.
+- `CoseCertificateChain::from_cbor(&value)` / `chain.validate(&trust_anchors, &ChainValidationOptions { at: Some(UtcTimestamp::from_ymd_hms(...)), ..Default::default() })` — enforces validity periods, CA basic constraints, `pathLenConstraint`, `keyUsage`, `extendedKeyUsage`, `certificatePolicies`, `nameConstraints`, and RSASSA-PSS key parameters. `max_certificates` (16 by default) limits the chain before any signature is checked. `require_protected_certificate` (off by default) concerns only `verify_with_certificate_chain`: it refuses a signer whose protected header holds neither `x5chain` nor `x5t`.
 
 ## 6. Error & Verification Types
 

@@ -322,6 +322,15 @@ limit. A trust anchor counts only when the chain includes it. A longer chain
 fails before any of its certificates is read. Signatures are checked from the
 trust anchor down to the signer.
 
+RFC 9360 section 2 requires the end-entity certificate to be integrity
+protected, for example by `x5chain` or `x5t` in the protected header. By default
+a certificate that only the unprotected header names is accepted, because the
+application may protect it through the external AAD instead, which the library cannot
+see. Set `ChainValidationOptions::require_protected_certificate` for
+`verify_with_certificate_chain` to refuse it. Do so when a trusted CA may
+issue certificates without proof of possession of the key. Otherwise somebody on
+the path can swap in a certificate for the same key and another name.
+
 In a `COSE_Sign` message every signer carries its own chain, in the header of its
 signature. A chain in the header of the message body names no signer and is not
 used. A verified chain vouches for one signature. To require several signers,

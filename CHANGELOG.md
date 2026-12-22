@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Added `require_protected_certificate` to the chain validation options.
+  It refuses a signer whose protected header holds neither `x5chain` nor `x5t`,
+  as RFC 9360 section 2 asks for. The default still accepts such a message.
 - Added `CoseSign::verify_with_certificate_chain`, which checks one signature
   against the `x5chain` of its signer. `sign_with_certificate_chain` and
   `add_signature_with_certificate_chain` write a chain. `CoseSignature` offers
@@ -9,7 +12,7 @@
 - Added `max_certificates` to the chain validation options. It limits the certificates
   in an `x5chain` and defaults to 16. Raise it explicitly for longer chains.
 - **Source compatibility.** Complete struct literals for
-  `ChainValidationOptions` need the new field or `..Default::default()`.
+  `ChainValidationOptions` need the new fields or `..Default::default()`.
 - **Security.** An untrusted `x5chain` could hold thousands of certificates, and
   validation checked every signature before looking for a trust anchor. One
   1 MiB message blocked `verify_with_certificate_chain` for seconds.

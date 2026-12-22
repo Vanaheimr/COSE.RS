@@ -412,3 +412,69 @@ fn passes_detached_payloads_and_external_data_through() {
         assert_eq!(result.is_ok(), expected);
     }
 }
+
+#[test]
+fn can_require_a_protected_certificate() {
+    let empty = CoseHeaders::empty();
+    let bare = ed25519_headers();
+    let chained = with_chain(&bare);
+    let in_unprotected = with_chain(&empty);
+    let print = |headers: &CoseHeaders| {
+        let leaf = certificate(EDWARDS_METER);
+        let hash = CoseCertificateHash::from_certificate(&leaf, CoseAlgorithm::Sha256).unwrap();
+        headers
+            .set(int_label(header_label::X5_T), hash.to_cbor())
+            .unwrap()
+    };
+    let both = print(&in_unprotected);
+    for (signer, unprotected, body, expected) in [
+        (&chained, &empty, &empty, true),
+        (&print(&bare), &in_unprotected, &empty, true),
+        (&bare, &in_unprotected, &empty, false),
+        (&bare, &both, &empty, false),
+        (&bare, &in_unprotected, &print(&empty), false),
+    ] {
+        let mut many = custom(signer, body, None);
+        many.signatures[0].unprotected_header = unprotected.clone();
+        let one = CoseSign1::sign_with_headers(
+            CONTENT,
+            &edwards_key(),
+            signer,
+            Some(unprotected),
+            &Sign1Options::default(),
+            None,
+        )
+        .unwrap();
+        for required in [false, true] {
+            let options = ChainValidationOptions {
+                require_protected_certificate: required,
+                ..defaults()
+            };
+            let verify = VerifyOptions::default();
+            let anchors = signer_anchors();
+            for (what, result) in [
+                (
+                    "This COSE_Sign1 message",
+                    one.verify_with_certificate_chain(&anchors, &verify, &options),
+                ),
+                (
+                    "This signature of a COSE_Sign message",
+                    many.verify_with_certificate_chain(
+                        &many.signatures[0],
+                        &anchors,
+                        &verify,
+                        &options,
+                    ),
+                ),
+            ] {
+                assert_eq!(result.is_verified(), expected || !required);
+                if let Some(reason) = result.reason() {
+                    assert_eq!(
+                        reason,
+                        format!("{what} does not protect its end-entity certificate: neither \"x5chain\" nor \"x5t\" is in its protected header [RFC 9360, Section 2]!")
+                    );
+                }
+            }
+        }
+    }
+}

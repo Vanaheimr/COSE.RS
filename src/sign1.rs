@@ -851,6 +851,19 @@ pub(crate) fn verify_certified_signer(
         }
     }
 
+    // A thumbprint in the protected header has just been matched, so it protects a chain in
+    // the unprotected one.
+    if chain_options.require_protected_certificate
+        && !protected.has_int(header_label::X5_CHAIN)
+        && !protected.has_int(header_label::X5_T)
+    {
+        return CertificateChainVerification::NotVerified {
+            reason: format!(
+                "{what} does not protect its end-entity certificate: neither \"x5chain\" nor \"x5t\" is in its protected header [RFC 9360, Section 2]!"
+            ),
+        };
+    }
+
     if let Verification::NotVerified { reason } = chain.validate(trust_anchors, chain_options) {
         return CertificateChainVerification::NotVerified { reason };
     }
