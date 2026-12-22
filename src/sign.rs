@@ -22,8 +22,14 @@ use crate::headers::{
     resolve_algorithm, resolve_payload, verify_critical_header_parameters, CoseHeaders,
 };
 use crate::key::CoseKey;
-use crate::sign1::{verify_signature, Sign1Options, VerifyOptions};
+use crate::labels::{header_label, int_label};
+use crate::sign1::{
+    verify_certified_signer, verify_signature, CertificateChainVerification, Sign1Options,
+    VerifyOptions,
+};
 use crate::signature::CoseSignature;
+use crate::x509::X509Certificate;
+use crate::x5chain::{ChainValidationOptions, CoseCertificateChain};
 
 /// CBOR tag for `COSE_Sign` (RFC 9052 §2).
 pub const COSE_SIGN_TAG: u64 = 98;
@@ -124,6 +130,29 @@ impl CoseSign {
 
     /// Sign a payload with a first signer.
     pub fn sign(payload: &[u8], key: &CoseKey, options: &Sign1Options<'_>) -> Result<Self> {
+        Self::sign_certified(payload, key, None, options)
+    }
+
+    /// Sign a payload with a first signer that carries its own certificate chain.
+    ///
+    /// The certificates, end-entity first, travel as `x5chain` in the protected bucket of the
+    /// signature. The chain is written as given: whether it is valid and certifies the key is
+    /// for the verifier to find out.
+    pub fn sign_with_certificate_chain(
+        payload: &[u8],
+        key: &CoseKey,
+        certificate_chain: &CoseCertificateChain,
+        options: &Sign1Options<'_>,
+    ) -> Result<Self> {
+        Self::sign_certified(payload, key, Some(certificate_chain), options)
+    }
+
+    fn sign_certified(
+        payload: &[u8],
+        key: &CoseKey,
+        certificate_chain: Option<&CoseCertificateChain>,
+        options: &Sign1Options<'_>,
+    ) -> Result<Self> {
         let signed = if options.canonicalize_payload {
             canonicalize_payload(payload)
         } else {
@@ -134,7 +163,7 @@ impl CoseSign {
                 "Detached payload differs from its canonical CBOR encoding!",
             ));
         }
-        let first_sig = signature_over(&[], &signed, key, options)?;
+        let first_sig = signature_over(&[], &signed, key, certificate_chain, options)?;
         Self::new(
             Vec::new(),
             Some(CoseHeaders::empty()),
@@ -155,13 +184,40 @@ impl CoseSign {
         options: &Sign1Options<'_>,
         detached_payload: Option<&[u8]>,
     ) -> Result<Self> {
+        self.add_certified(key, None, options, detached_payload)
+    }
+
+    /// Like `add_signature`, with a signer that carries its own certificate chain.
+    pub fn add_signature_with_certificate_chain(
+        &self,
+        key: &CoseKey,
+        certificate_chain: &CoseCertificateChain,
+        options: &Sign1Options<'_>,
+        detached_payload: Option<&[u8]>,
+    ) -> Result<Self> {
+        self.add_certified(key, Some(certificate_chain), options, detached_payload)
+    }
+
+    fn add_certified(
+        &self,
+        key: &CoseKey,
+        certificate_chain: Option<&CoseCertificateChain>,
+        options: &Sign1Options<'_>,
+        detached_payload: Option<&[u8]>,
+    ) -> Result<Self> {
         let payload = resolve_payload(
             self.payload.as_deref(),
             detached_payload,
             "this COSE_Sign message",
         )
         .map_err(CoseError::new)?;
-        let next_sig = signature_over(&self.protected_header_bytes, payload, key, options)?;
+        let next_sig = signature_over(
+            &self.protected_header_bytes,
+            payload,
+            key,
+            certificate_chain,
+            options,
+        )?;
         let mut sigs = self.signatures.clone();
         sigs.push(next_sig);
         Self::new(
@@ -185,13 +241,59 @@ impl CoseSign {
                 "The given signature is not one of the signatures of this COSE_Sign message!",
             );
         }
-        self.verifier_for(signature, options, options.external_aad)(key)
+        self.verifier_for(
+            signature,
+            options,
+            options.external_aad,
+            &options.also_understood,
+        )(key)
+    }
+
+    /// Verify one signature of this message against the certificate chain it carries.
+    ///
+    /// The chain is walked to one of the trust anchors, and the signature has to verify with
+    /// the key of its end-entity certificate. Every signer brings its own chain. One in the
+    /// header of the message body names no signer and is not looked at.
+    ///
+    /// A success vouches for this one signature. To count signers, collect the keys certified
+    /// this way and pass them to `verify_threshold` or `verify_all`, which count every key once.
+    pub fn verify_with_certificate_chain(
+        &self,
+        signature: &CoseSignature,
+        trust_anchors: &[X509Certificate],
+        verify_options: &VerifyOptions<'_>,
+        chain_options: &ChainValidationOptions,
+    ) -> CertificateChainVerification {
+        if !self.signatures.iter().any(|s| s == signature) {
+            return CertificateChainVerification::NotVerified {
+                reason:
+                    "The given signature is not one of the signatures of this COSE_Sign message!"
+                        .to_string(),
+            };
+        }
+        verify_certified_signer(
+            &signature.protected_header,
+            &signature.unprotected_header,
+            trust_anchors,
+            verify_options,
+            chain_options,
+            "This signature of a COSE_Sign message",
+            |key, understood| {
+                self.verifier_for(
+                    signature,
+                    verify_options,
+                    verify_options.external_aad,
+                    &understood,
+                )(key)
+            },
+        )
     }
 
     fn prepare_payload<'a>(
         &'a self,
         signature: &CoseSignature,
         options: &VerifyOptions<'a>,
+        understood: &[CborValue],
     ) -> core::result::Result<&'a [u8], Verification> {
         let body_crit = verify_critical_header_parameters(
             &self.protected_header,
@@ -204,7 +306,7 @@ impl CoseSign {
         let sig_crit = verify_critical_header_parameters(
             &signature.protected_header,
             &signature.unprotected_header,
-            &options.also_understood,
+            understood,
         );
         if !sig_crit.is_verified() {
             return Err(sig_crit);
@@ -218,13 +320,15 @@ impl CoseSign {
     }
 
     // Keep the algorithm decision per key but encode Sig_structure only once per row.
+    // Header parameters understood on behalf of the signature do not satisfy a body `crit`.
     fn verifier_for<'a>(
         &'a self,
         signature: &'a CoseSignature,
         options: &'a VerifyOptions<'_>,
         external_aad: Option<&'a [u8]>,
+        understood: &[CborValue],
     ) -> impl Fn(&CoseKey) -> Verification + 'a {
-        let payload = self.prepare_payload(signature, options);
+        let payload = self.prepare_payload(signature, options, understood);
         let signed = std::cell::OnceCell::new();
         move |key| {
             let payload = match &payload {
@@ -290,7 +394,12 @@ impl CoseSign {
         let mut rows = Vec::with_capacity(self.signatures.len());
         for (signature_index, signature) in self.signatures.iter().enumerate() {
             let aad = external_aad_for_signature(signature, signature_index);
-            let verify_key = self.verifier_for(signature, options, aad.as_ref().map(AsRef::as_ref));
+            let verify_key = self.verifier_for(
+                signature,
+                options,
+                aad.as_ref().map(AsRef::as_ref),
+                &options.also_understood,
+            );
             let mut results = Vec::with_capacity(keys.len());
             for (key_index, key) in keys.iter().enumerate() {
                 let outcome = verify_key(key);
@@ -361,7 +470,8 @@ impl CoseSign {
             if counted_sigs.contains(&sig.signature) {
                 continue;
             }
-            let verify_key = self.verifier_for(sig, options, options.external_aad);
+            let verify_key =
+                self.verifier_for(sig, options, options.external_aad, &options.also_understood);
             for (tp, aliases) in &candidates {
                 if counted_keys.contains(tp) {
                     continue;
@@ -495,6 +605,7 @@ fn signature_over(
     body_protected: &[u8],
     payload: &[u8],
     key: &CoseKey,
+    certificate_chain: Option<&CoseCertificateChain>,
     options: &Sign1Options<'_>,
 ) -> Result<CoseSignature> {
     let alg = key.algorithm.ok_or_else(|| {
@@ -504,7 +615,11 @@ fn signature_over(
         None => key.key_identifier.as_deref(),
         Some(explicit) => explicit,
     };
-    let protected_bytes = CoseHeaders::create(Some(alg), None).to_protected_bytes()?;
+    let mut protected = CoseHeaders::create(Some(alg), None);
+    if let Some(chain) = certificate_chain {
+        protected = protected.set(int_label(header_label::X5_CHAIN), chain.to_cbor())?;
+    }
+    let protected_bytes = protected.to_protected_bytes()?;
     let signing_mat = key.check_signing_key(alg)?;
     let tbs = CoseSign::to_be_signed_bytes(
         body_protected,

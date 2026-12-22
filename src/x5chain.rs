@@ -15,7 +15,9 @@ use crate::asn1::UtcTimestamp;
 use crate::cbor_bridge::{cbor_as_bytes, cbor_as_i64, cbor_type_name};
 use crate::errors::{CoseError, Result, Verification};
 use crate::hash::{tags_equal, DigestAlgorithm};
+use crate::headers::CoseHeaders;
 use crate::key::CoseKey;
+use crate::labels::header_label;
 use crate::x509::{key_usage, permits_names, X509Certificate};
 
 /// Options controlling RFC 5280 certificate chain validation.
@@ -238,6 +240,36 @@ impl CoseCertificateChain {
         }
         Verification::verified()
     }
+}
+
+/// The raw `x5chain` of one signer's header buckets, the protected one first.
+pub(crate) fn x5chain_of<'a>(
+    protected: &'a CoseHeaders,
+    unprotected: &'a CoseHeaders,
+) -> Option<&'a CborValue> {
+    protected
+        .get_int(header_label::X5_CHAIN)
+        .or_else(|| unprotected.get_int(header_label::X5_CHAIN))
+}
+
+pub(crate) fn certificate_chain_of(
+    protected: &CoseHeaders,
+    unprotected: &CoseHeaders,
+) -> Result<Option<CoseCertificateChain>> {
+    x5chain_of(protected, unprotected)
+        .map(CoseCertificateChain::from_cbor)
+        .transpose()
+}
+
+pub(crate) fn certificate_thumbprint_of(
+    protected: &CoseHeaders,
+    unprotected: &CoseHeaders,
+) -> Result<Option<CoseCertificateHash>> {
+    protected
+        .get_int(header_label::X5_T)
+        .or_else(|| unprotected.get_int(header_label::X5_T))
+        .map(CoseCertificateHash::from_cbor)
+        .transpose()
 }
 
 fn may_issue(cert: &X509Certificate) -> Verification {

@@ -12,6 +12,9 @@ use crate::algorithm::CoseAlgorithm;
 use crate::cbor_bridge::{cbor_as_bytes, cbor_type_name, encode_preserve};
 use crate::errors::{CoseError, Result};
 use crate::headers::CoseHeaders;
+use crate::x5chain::{
+    certificate_chain_of, certificate_thumbprint_of, CoseCertificateChain, CoseCertificateHash,
+};
 
 /// A three-element `COSE_Signature`: `[ protected, unprotected, signature ]`.
 #[derive(Debug, Clone, PartialEq)]
@@ -47,6 +50,21 @@ impl CoseSignature {
         self.protected_header
             .key_identifier()
             .or_else(|| self.unprotected_header.key_identifier())
+    }
+
+    /// The certificate chain of this signer (RFC 9360), from either header bucket.
+    ///
+    /// It is untrusted until `CoseSign::verify_with_certificate_chain` has walked it to an
+    /// anchor. Returns `Err` when the parameter is present but is not a `COSE_X509`.
+    pub fn certificate_chain(&self) -> Result<Option<CoseCertificateChain>> {
+        certificate_chain_of(&self.protected_header, &self.unprotected_header)
+    }
+
+    /// The certificate thumbprint of this signer, from either header bucket.
+    ///
+    /// Returns `Err` when the parameter is present but is not a `COSE_CertHash`.
+    pub fn certificate_thumbprint(&self) -> Result<Option<CoseCertificateHash>> {
+        certificate_thumbprint_of(&self.protected_header, &self.unprotected_header)
     }
 
     pub fn parse_cbor(value: &CborValue) -> Result<Self> {

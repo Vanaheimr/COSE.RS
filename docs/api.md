@@ -53,6 +53,7 @@ CBOR roundtrips: `key.to_bytes()`, `CoseKey::parse_bytes(&bytes)`.
 - `msg.add_countersignature(&counter_key, &Sign1Options::default(), None)` / `msg.verify_countersignature(&cs, &counter_pub, &VerifyOptions::default())` — RFC 9338 v2 countersignatures (`label 11`).
 - `msg.verify_with_certificate_chain(&trust_anchors, &VerifyOptions::default(), &ChainValidationOptions::default())` — validates `x5chain` (and `x5t` if present) against trust anchors before verifying the message signature.
 - `CoseSign::sign(payload, &key1, &opts)?.add_signature(&key2, &opts, None)` — multi-signer messages verified with `verify_any`, `verify_all`, or `verify_threshold`.
+- `msg.verify_with_certificate_chain(&msg.signatures[i], &trust_anchors, &VerifyOptions::default(), &ChainValidationOptions::default())` — verifies one `COSE_Sign` signature against the `x5chain` of its signer. Write a chain with `CoseSign::sign_with_certificate_chain` and `add_signature_with_certificate_chain`.
 
 ## 4. MAC & Encryption (`CoseMac0`, `CoseMac`, `CoseEncrypt0`, `CoseEncrypt`)
 

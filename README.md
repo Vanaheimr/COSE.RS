@@ -322,6 +322,53 @@ limit. A trust anchor counts only when the chain includes it. A longer chain
 fails before any of its certificates is read. Signatures are checked from the
 trust anchor down to the signer.
 
+In a `COSE_Sign` message every signer carries its own chain, in the header of its
+signature. A chain in the header of the message body names no signer and is not
+used. A verified chain vouches for one signature. To require several signers,
+collect the certified keys and count them with `verify_threshold`, which counts each
+key once.
+
+```rust,no_run
+use vanaheimr_cose::{
+    ChainValidationOptions, CoseCertificateChain, CoseKey, CoseSign, Sign1Options, VerifyOptions,
+    X509Certificate,
+};
+
+# fn example(
+#     payload: &[u8],
+#     meter_key: &CoseKey,
+#     meter_chain: &CoseCertificateChain,
+#     operator_key: &CoseKey,
+#     operator_chain: &CoseCertificateChain,
+#     anchors: &[X509Certificate],
+# ) -> vanaheimr_cose::Result<()> {
+let options = Sign1Options::default();
+let signed = CoseSign::sign_with_certificate_chain(payload, meter_key, meter_chain, &options)?
+    .add_signature_with_certificate_chain(operator_key, operator_chain, &options, None)?;
+
+let message = CoseSign::parse_bytes(&signed.to_bytes()?)?;
+let verify = VerifyOptions::default();
+let certified: Vec<CoseKey> = message
+    .signatures
+    .iter()
+    .filter_map(|signature| {
+        message
+            .verify_with_certificate_chain(
+                signature,
+                anchors,
+                &verify,
+                &ChainValidationOptions::default(),
+            )
+            .signer()
+            .map(|signer| signer.public_key.clone())
+    })
+    .collect();
+
+assert!(message.verify_threshold(&certified, 2, &verify).is_verified());
+# Ok(())
+# }
+```
+
 ## Documentation & Benchmarks
 
 - Full API overview: [docs/api.md](docs/api.md)

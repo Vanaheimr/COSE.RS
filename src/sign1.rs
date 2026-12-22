@@ -23,7 +23,8 @@ use crate::labels::{header_label, int_label};
 use crate::signature::CoseSignature;
 use crate::x509::X509Certificate;
 use crate::x5chain::{
-    check_chain_length, ChainValidationOptions, CoseCertificateChain, CoseCertificateHash,
+    certificate_chain_of, certificate_thumbprint_of, check_chain_length, x5chain_of,
+    ChainValidationOptions, CoseCertificateChain, CoseCertificateHash,
 };
 
 /// CBOR tag for `COSE_Sign1` (RFC 9052 §2).
@@ -352,26 +353,12 @@ impl CoseSign1 {
 
     /// Extract `x5chain` (label 33) from protected or unprotected headers.
     pub fn certificate_chain(&self) -> Result<Option<CoseCertificateChain>> {
-        let val = self
-            .protected_header
-            .get_int(header_label::X5_CHAIN)
-            .or_else(|| self.unprotected_header.get_int(header_label::X5_CHAIN));
-        match val {
-            None => Ok(None),
-            Some(v) => Ok(Some(CoseCertificateChain::from_cbor(v)?)),
-        }
+        certificate_chain_of(&self.protected_header, &self.unprotected_header)
     }
 
     /// Extract `x5t` (label 34) from protected or unprotected headers.
     pub fn certificate_thumbprint(&self) -> Result<Option<CoseCertificateHash>> {
-        let val = self
-            .protected_header
-            .get_int(header_label::X5_T)
-            .or_else(|| self.unprotected_header.get_int(header_label::X5_T));
-        match val {
-            None => Ok(None),
-            Some(v) => Ok(Some(CoseCertificateHash::from_cbor(v)?)),
-        }
+        certificate_thumbprint_of(&self.protected_header, &self.unprotected_header)
     }
 
     /// Validate `x5chain` (and `x5t` if present) to `trust_anchors`, then verify the signature
@@ -382,100 +369,21 @@ impl CoseSign1 {
         verify_options: &VerifyOptions<'_>,
         chain_options: &ChainValidationOptions,
     ) -> CertificateChainVerification {
-        let mut understood = verify_options.also_understood.clone();
-        understood.push(int_label(header_label::X5_CHAIN));
-        understood.push(int_label(header_label::X5_T));
-
-        let crit = verify_critical_header_parameters(
+        verify_certified_signer(
             &self.protected_header,
             &self.unprotected_header,
-            &understood,
-        );
-        if let Verification::NotVerified { reason } = crit {
-            return CertificateChainVerification::NotVerified { reason };
-        }
-
-        // Count before reading: the DER of every certificate is parsed below.
-        let carried = self
-            .protected_header
-            .get_int(header_label::X5_CHAIN)
-            .or_else(|| self.unprotected_header.get_int(header_label::X5_CHAIN));
-        if let Some(CborValue::Array(items)) = carried {
-            if let Verification::NotVerified { reason } =
-                check_chain_length(items.len(), chain_options)
-            {
-                return CertificateChainVerification::NotVerified { reason };
-            }
-        }
-
-        let chain = match self.certificate_chain() {
-            Ok(Some(c)) => c,
-            Ok(None) => {
-                return CertificateChainVerification::NotVerified {
-                    reason: "This COSE_Sign1 message carries no certificate chain!".to_string(),
+            trust_anchors,
+            verify_options,
+            chain_options,
+            "This COSE_Sign1 message",
+            |key, understood| {
+                let options = VerifyOptions {
+                    also_understood: understood,
+                    ..verify_options.clone()
                 };
-            }
-            Err(e) => {
-                return CertificateChainVerification::NotVerified {
-                    reason: e.message().to_string(),
-                };
-            }
-        };
-
-        let thumbprint = match self.certificate_thumbprint() {
-            Ok(t) => t,
-            Err(e) => {
-                return CertificateChainVerification::NotVerified {
-                    reason: e.message().to_string(),
-                };
-            }
-        };
-
-        if let Some(t) = thumbprint {
-            if let Verification::NotVerified { reason } = t.matches(chain.end_entity()) {
-                return CertificateChainVerification::NotVerified { reason };
-            }
-        }
-
-        if let Verification::NotVerified { reason } = chain.validate(trust_anchors, chain_options) {
-            return CertificateChainVerification::NotVerified { reason };
-        }
-
-        if chain.end_entity().restricted_to_rsassa_pss {
-            if let Ok(alg) = resolve_algorithm(
-                &self.protected_header,
-                &self.unprotected_header,
-                verify_options.expected_algorithm,
-                "This COSE_Sign1 message",
-            ) {
-                if alg.family() != AlgorithmFamily::RsaPss {
-                    return CertificateChainVerification::NotVerified {
-                        reason: format!(
-                            "The end-entity certificate '{}' restricts its key to RSASSA-PSS, but this message uses '{}' [RFC 4055, Section 3.1]!",
-                            chain.end_entity().subject,
-                            alg.name()
-                        ),
-                    };
-                }
-            }
-        }
-
-        let inner_opts = VerifyOptions {
-            external_aad: verify_options.external_aad,
-            detached_payload: verify_options.detached_payload,
-            expected_algorithm: verify_options.expected_algorithm,
-            also_understood: understood,
-            ..Default::default()
-        };
-
-        match self.verify(chain.public_key(), &inner_opts) {
-            Verification::Verified => CertificateChainVerification::Verified {
-                signer: chain.end_entity().clone(),
+                self.verify(key, &options)
             },
-            Verification::NotVerified { reason } => {
-                CertificateChainVerification::NotVerified { reason }
-            }
-        }
+        )
     }
 
     // --------------------------------------------------- Countersignatures
@@ -880,5 +788,98 @@ pub(crate) fn verify_signature(
             Verification::not_verified("The signature is not valid for this payload and this key!")
         }
         Err(e) => Verification::not_verified(e.message()),
+    }
+}
+
+/// Walk the chain a signer carries to a trust anchor and verify with the key it ends in.
+///
+/// The signer is a `COSE_Sign1` message or one signature of a `COSE_Sign` message. `verify`
+/// checks the signature itself, and is told which header parameters have been processed
+/// here on behalf of a `crit`.
+pub(crate) fn verify_certified_signer(
+    protected: &CoseHeaders,
+    unprotected: &CoseHeaders,
+    trust_anchors: &[X509Certificate],
+    verify_options: &VerifyOptions<'_>,
+    chain_options: &ChainValidationOptions,
+    what: &str,
+    verify: impl FnOnce(&CoseKey, Vec<CborValue>) -> Verification,
+) -> CertificateChainVerification {
+    let mut understood = verify_options.also_understood.clone();
+    understood.push(int_label(header_label::X5_CHAIN));
+    understood.push(int_label(header_label::X5_T));
+
+    let crit = verify_critical_header_parameters(protected, unprotected, &understood);
+    if let Verification::NotVerified { reason } = crit {
+        return CertificateChainVerification::NotVerified { reason };
+    }
+
+    // Count before reading: the DER of every certificate is parsed below.
+    if let Some(CborValue::Array(items)) = x5chain_of(protected, unprotected) {
+        if let Verification::NotVerified { reason } = check_chain_length(items.len(), chain_options)
+        {
+            return CertificateChainVerification::NotVerified { reason };
+        }
+    }
+
+    let chain = match certificate_chain_of(protected, unprotected) {
+        Ok(Some(c)) => c,
+        Ok(None) => {
+            return CertificateChainVerification::NotVerified {
+                reason: format!("{what} carries no certificate chain!"),
+            };
+        }
+        Err(e) => {
+            return CertificateChainVerification::NotVerified {
+                reason: e.message().to_string(),
+            };
+        }
+    };
+
+    let thumbprint = match certificate_thumbprint_of(protected, unprotected) {
+        Ok(t) => t,
+        Err(e) => {
+            return CertificateChainVerification::NotVerified {
+                reason: e.message().to_string(),
+            };
+        }
+    };
+
+    if let Some(t) = thumbprint {
+        if let Verification::NotVerified { reason } = t.matches(chain.end_entity()) {
+            return CertificateChainVerification::NotVerified { reason };
+        }
+    }
+
+    if let Verification::NotVerified { reason } = chain.validate(trust_anchors, chain_options) {
+        return CertificateChainVerification::NotVerified { reason };
+    }
+
+    if chain.end_entity().restricted_to_rsassa_pss {
+        if let Ok(alg) = resolve_algorithm(
+            protected,
+            unprotected,
+            verify_options.expected_algorithm,
+            what,
+        ) {
+            if alg.family() != AlgorithmFamily::RsaPss {
+                return CertificateChainVerification::NotVerified {
+                    reason: format!(
+                        "The end-entity certificate '{}' restricts its key to RSASSA-PSS, but this message uses '{}' [RFC 4055, Section 3.1]!",
+                        chain.end_entity().subject,
+                        alg.name()
+                    ),
+                };
+            }
+        }
+    }
+
+    match verify(chain.public_key(), understood) {
+        Verification::Verified => CertificateChainVerification::Verified {
+            signer: chain.end_entity().clone(),
+        },
+        Verification::NotVerified { reason } => {
+            CertificateChainVerification::NotVerified { reason }
+        }
     }
 }
