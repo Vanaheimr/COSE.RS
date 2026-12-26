@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- **Security.** `Debug` for `CoseKey`, `RsaPrivateKey` and `RsaOtherPrime`
+  printed the private key, so `{:?}` could put it into a log. Secret values now
+  appear as `<redacted>` or are left out. Of an unknown key parameter only the
+  label is shown.
 - Added `require_protected_certificate` to the chain validation options.
   It refuses a signer whose protected header holds neither `x5chain` nor `x5t`,
   as RFC 9360 section 2 asks for. The default still accepts such a message.

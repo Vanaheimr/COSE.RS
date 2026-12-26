@@ -9,6 +9,8 @@
 //! Supports EC2 (kty=2), OKP (kty=1), RSA (kty=3, incl. multi-prime),
 //! Symmetric (kty=4), and AKP (kty=7, ML-DSA & Composite).
 
+use std::fmt;
+
 use metrological_cbor::cbor::CborValue;
 use metrological_cbor::BigInt;
 
@@ -60,7 +62,10 @@ pub struct CoseKeyParts {
 }
 
 /// A COSE key (RFC 9052 §7, RFC 8230, RFC 9053, RFC 9964, RFC 10073).
-#[derive(Debug, Clone, PartialEq)]
+///
+/// `Debug` never prints secrets: it names the private fields that are set and
+/// shows `<redacted>` for their values.
+#[derive(Clone, PartialEq)]
 pub struct CoseKey {
     pub key_type: i64,
     pub key_identifier: Option<Vec<u8>>,
@@ -82,6 +87,70 @@ pub struct CoseKey {
     pub q_inv: Option<Vec<u8>>,
     pub other: Option<CborValue>,
     pub additional: Vec<(CborValue, CborValue)>,
+}
+
+/// Stands in for a secret value in `Debug` output.
+struct Redacted;
+
+impl fmt::Debug for Redacted {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("<redacted>")
+    }
+}
+
+impl fmt::Debug for CoseKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Destructured without `..`, so that a new field cannot be forgotten here.
+        let Self {
+            key_type,
+            key_identifier,
+            algorithm,
+            key_operations,
+            curve_id,
+            x,
+            y,
+            d,
+            pub_key,
+            priv_key,
+            k,
+            n,
+            e,
+            p,
+            q,
+            dp,
+            dq,
+            q_inv,
+            other,
+            additional,
+        } = self;
+        // An unknown parameter may be private, so only its label is shown.
+        let additional: Vec<_> = additional
+            .iter()
+            .map(|(label, _)| (label, Redacted))
+            .collect();
+        f.debug_struct("CoseKey")
+            .field("key_type", key_type)
+            .field("key_identifier", key_identifier)
+            .field("algorithm", algorithm)
+            .field("key_operations", key_operations)
+            .field("curve_id", curve_id)
+            .field("x", x)
+            .field("y", y)
+            .field("d", &d.as_ref().map(|_| Redacted))
+            .field("pub_key", pub_key)
+            .field("priv_key", &priv_key.as_ref().map(|_| Redacted))
+            .field("k", &k.as_ref().map(|_| Redacted))
+            .field("n", n)
+            .field("e", e)
+            .field("p", &p.as_ref().map(|_| Redacted))
+            .field("q", &q.as_ref().map(|_| Redacted))
+            .field("dp", &dp.as_ref().map(|_| Redacted))
+            .field("dq", &dq.as_ref().map(|_| Redacted))
+            .field("q_inv", &q_inv.as_ref().map(|_| Redacted))
+            .field("other", &other.as_ref().map(|_| Redacted))
+            .field("additional", &additional)
+            .finish()
+    }
 }
 
 fn padded(value: &[u8], width: usize, what: &str) -> Result<Vec<u8>> {

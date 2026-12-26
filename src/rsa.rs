@@ -10,6 +10,8 @@
 //! - Two-prime and multi-prime CRT signing with Boneh-DeMillo-Lipton self-verification
 //! - Minimum 2048-bit modulus (RFC 8230 §6.1)
 
+use std::fmt;
+
 use num_bigint::BigUint;
 use num_traits::{One, Zero};
 
@@ -34,15 +36,25 @@ pub struct RsaPublicKey {
 }
 
 /// Additional prime factor `(r_i, d_i, t_i)` for multi-prime RSA (RFC 8230 §4).
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// All three values are secret, and `Debug` prints none of them.
+#[derive(Clone, PartialEq, Eq)]
 pub struct RsaOtherPrime {
     pub r: Vec<u8>,
     pub d: Vec<u8>,
     pub t: Vec<u8>,
 }
 
+impl fmt::Debug for RsaOtherPrime {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RsaOtherPrime").finish_non_exhaustive()
+    }
+}
+
 /// Full RSA private key (RFC 8230 §4: modulus, exponents, CRT factors, optional `other`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// `Debug` prints the modulus and the public exponent only.
+#[derive(Clone, PartialEq, Eq)]
 pub struct RsaPrivateKey {
     pub n: Vec<u8>,
     pub e: Vec<u8>,
@@ -53,6 +65,15 @@ pub struct RsaPrivateKey {
     pub dq: Vec<u8>,
     pub q_inv: Vec<u8>,
     pub other: Vec<RsaOtherPrime>,
+}
+
+impl fmt::Debug for RsaPrivateKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RsaPrivateKey")
+            .field("n", &self.n)
+            .field("e", &self.e)
+            .finish_non_exhaustive()
+    }
 }
 
 impl RsaPrivateKey {
