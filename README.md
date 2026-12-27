@@ -45,6 +45,11 @@ Do not use these where an attacker can measure such times. On the other six EC2
 curves the [RustCrypto](https://github.com/RustCrypto/elliptic-curves) crates do
 the arithmetic. They are written to run in constant time.
 
+EdDSA is verified with the equation without the cofactor, which RFC 8032 allows,
+and an `R` of small order is refused. On Ed448 a public key with a component of
+small order is refused as well. Another library can therefore accept a signature
+that is refused here. Only the owner of the key can make such a signature.
+
 ## Usage Examples
 
 ### 1. Signing and Verifying `COSE_Sign1` (ECDSA & RFC 9679 Thumbprint)
