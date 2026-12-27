@@ -42,6 +42,7 @@ pub mod mac0;
 pub mod mldsa;
 pub mod recipient;
 pub mod rsa;
+mod rust_crypto;
 pub mod sign;
 pub mod sign1;
 pub mod signature;

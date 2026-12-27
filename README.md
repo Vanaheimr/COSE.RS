@@ -33,6 +33,18 @@ Designed for byte-for-byte cross-implementation interoperability with **[COSE.NE
   - Strict ASN.1 DER parser rejecting BER / non-minimal encodings
   - Full chain validation (validity periods, CA constraints, `pathLenConstraint`, `keyUsage`, `extendedKeyUsage`, `certificatePolicies`, `nameConstraints`, RSASSA-PSS key restrictions) across all supported classical and PQC signature algorithms
 
+## Security Notes
+
+Some private-key operations take longer or shorter depending on the key. Someone
+who can measure many of them might learn it. This concerns
+
+- ECDSA and ECDH on `brainpoolP320r1` and `brainpoolP512r1`, and
+- RSA signatures.
+
+Do not use these where an attacker can measure such times. On the other six EC2
+curves the [RustCrypto](https://github.com/RustCrypto/elliptic-curves) crates do
+the arithmetic. They are written to run in constant time.
+
 ## Usage Examples
 
 ### 1. Signing and Verifying `COSE_Sign1` (ECDSA & RFC 9679 Thumbprint)

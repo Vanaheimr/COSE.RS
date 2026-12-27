@@ -6,8 +6,15 @@
 
 //! Unified pure-Rust ECDSA (RFC 6979 deterministic, `lowS = false`), point
 //! decompression, curve membership validation, and EC2 ECDH across all 8 COSE
-//! EC2 curves (`P-256`, `P-384`, `P-521`, `secp256k1`, `brainpoolP256r1`,
-//! `brainpoolP320r1`, `brainpoolP384r1`, `brainpoolP512r1`).
+//! EC2 curves.
+//!
+//! RustCrypto computes `P-256`, `P-384`, `P-521`, `secp256k1`, `brainpoolP256r1`
+//! and `brainpoolP384r1`. It has no arithmetic for `brainpoolP320r1` and
+//! `brainpoolP512r1`, so this module computes those two itself.
+//!
+//! **Warning:** on `brainpoolP320r1` and `brainpoolP512r1` the time an operation
+//! takes depends on the private key and the nonce. Someone who can measure many
+//! signatures or key agreements might learn the key.
 
 use num_bigint::BigUint;
 use num_traits::{One, Zero};
@@ -15,6 +22,7 @@ use num_traits::{One, Zero};
 use crate::curve::CoseCurve;
 use crate::errors::{CoseError, Result};
 use crate::hash::{hmac, DigestAlgorithm};
+use crate::rust_crypto::arithmetic_for;
 
 /// Parsed prime-field Weierstrass curve y^2 = x^3 + a*x + b (mod p).
 struct CurveDomain {
@@ -320,20 +328,30 @@ fn rfc6979_hash_for(curve: CoseCurve, msg_hash_len: usize) -> DigestAlgorithm {
     }
 }
 
+fn private_key_out_of_range(curve: CoseCurve) -> CoseError {
+    CoseError::new(format!(
+        "The private key is not within [1, n-1] for curve '{}'!",
+        curve.name()
+    ))
+}
+
 /// Deterministic RFC 6979 ECDSA signing over `message_hash` (prehashed digest),
 /// returning COSE raw `r || s` with `lowS = false` (un-normalized `s`).
 pub fn ecdsa_sign(curve: CoseCurve, message_hash: &[u8], private_key: &[u8]) -> Result<Vec<u8>> {
+    let hash_alg = rfc6979_hash_for(curve, message_hash.len());
+    if let Some(arithmetic) = arithmetic_for(curve) {
+        return arithmetic
+            .sign(hash_alg, message_hash, private_key)
+            .ok_or_else(|| private_key_out_of_range(curve));
+    }
+
     let dom = CurveDomain::for_curve(curve)?;
     let d = BigUint::from_bytes_be(private_key);
     if d.is_zero() || d >= dom.n {
-        return Err(CoseError::new(format!(
-            "The private key is not within [1, n-1] for curve '{}'!",
-            curve.name()
-        )));
+        return Err(private_key_out_of_range(curve));
     }
 
     let e = dom.bits2int(message_hash) % &dom.n;
-    let hash_alg = rfc6979_hash_for(curve, message_hash.len());
     let hlen = hash_alg.output_len();
 
     // RFC 6979 §3.2
@@ -421,6 +439,10 @@ pub fn ecdsa_verify(
         )));
     }
 
+    if let Some(arithmetic) = arithmetic_for(curve) {
+        return Ok(arithmetic.verify(signature, message_hash, public_key));
+    }
+
     let (qx, qy) = match dom.parse_public_point(public_key) {
         Ok(pt) => pt,
         Err(_) => return Ok(false),
@@ -458,13 +480,16 @@ pub fn ecdsa_verify(
 
 /// Compute uncompressed public key `0x04 || x || y` from private scalar `d`.
 pub fn ec2_public_key_for(curve: CoseCurve, private_key: &[u8]) -> Result<Vec<u8>> {
+    if let Some(arithmetic) = arithmetic_for(curve) {
+        return arithmetic
+            .public_key(private_key)
+            .ok_or_else(|| private_key_out_of_range(curve));
+    }
+
     let dom = CurveDomain::for_curve(curve)?;
     let d = BigUint::from_bytes_be(private_key);
     if d.is_zero() || d >= dom.n {
-        return Err(CoseError::new(format!(
-            "The private key is not within [1, n-1] for curve '{}'!",
-            curve.name()
-        )));
+        return Err(private_key_out_of_range(curve));
     }
     let (x, y) = dom
         .to_affine(&dom.scalar_mul(&d, &dom.generator()))
@@ -487,6 +512,13 @@ pub fn ec2_decompress_y(curve: CoseCurve, x: &[u8], odd_y: bool) -> Result<Vec<u
             x.len()
         )));
     }
+    if let Some(arithmetic) = arithmetic_for(curve) {
+        let compressed = [&[if odd_y { 0x03 } else { 0x02 }], x].concat();
+        let point = arithmetic.uncompressed(&compressed).ok_or_else(|| {
+            CoseError::new("EC x coordinate does not correspond to a point on the curve!")
+        })?;
+        return Ok(point[1 + dom.field_size..].to_vec());
+    }
     let x_val = BigUint::from_bytes_be(x);
     let y_val = dom.decompress_y_val(&x_val, odd_y)?;
     Ok(to_fixed_be(&y_val, dom.field_size))
@@ -494,6 +526,9 @@ pub fn ec2_decompress_y(curve: CoseCurve, x: &[u8], odd_y: bool) -> Result<Vec<u
 
 /// Check whether an uncompressed point `0x04 || x || y` lies on `curve`.
 pub fn ec2_is_on_curve(curve: CoseCurve, uncompressed: &[u8]) -> bool {
+    if let Some(arithmetic) = arithmetic_for(curve) {
+        return arithmetic.uncompressed(uncompressed).is_some();
+    }
     let Ok(dom) = CurveDomain::for_curve(curve) else {
         return false;
     };
@@ -503,6 +538,17 @@ pub fn ec2_is_on_curve(curve: CoseCurve, uncompressed: &[u8]) -> bool {
 /// Compute the EC2 ECDH shared secret: fixed-width `x` coordinate of `d * Q`
 /// (preserving leading zeroes, RFC 9053 §6.3.1).
 pub fn ec2_ecdh_secret(curve: CoseCurve, private_key: &[u8], public_key: &[u8]) -> Result<Vec<u8>> {
+    if let Some(arithmetic) = arithmetic_for(curve) {
+        return arithmetic
+            .shared_secret(private_key, public_key)
+            .ok_or_else(|| {
+                CoseError::new(format!(
+                    "The ECDH private scalar is out of range or the public key is not a point on '{}'!",
+                    curve.name()
+                ))
+            });
+    }
+
     let dom = CurveDomain::for_curve(curve)?;
     let d = BigUint::from_bytes_be(private_key);
     if d.is_zero() || d >= dom.n {

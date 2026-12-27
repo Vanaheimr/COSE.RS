@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- **Security.** ECDSA and ECDH on `P-256`, `P-384`, `P-521`, `secp256k1`,
+  `brainpoolP256r1` and `brainpoolP384r1` now use the RustCrypto crates. The
+  previous arithmetic took longer or shorter depending on the private key and
+  the nonce, which could reveal the key to someone who measures many
+  signatures. Signatures are the same bytes as before.
+- **Known limitation.** This still applies to `brainpoolP320r1`,
+  `brainpoolP512r1` and RSA. The README now says so.
 - **Security.** `Debug` for `CoseKey`, `RsaPrivateKey` and `RsaOtherPrime`
   printed the private key, so `{:?}` could put it into a log. Secret values now
   appear as `<redacted>` or are left out. Of an unknown key parameter only the
