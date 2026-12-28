@@ -1,4 +1,4 @@
-# Vanaheimr COSE (Rust)
+# CBOR Object Signing and Encryption (COSE) for Rust
 
 [![CI](https://github.com/Vanaheimr/COSE.RS/actions/workflows/ci.yml/badge.svg)](https://github.com/Vanaheimr/COSE.RS/actions/workflows/ci.yml)
 [![Nightly](https://github.com/Vanaheimr/COSE.RS/actions/workflows/nightly.yml/badge.svg)](https://github.com/Vanaheimr/COSE.RS/actions/workflows/nightly.yml)
