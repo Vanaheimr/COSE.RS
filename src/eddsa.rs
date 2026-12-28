@@ -106,12 +106,17 @@ pub fn eddsa_verify(
                 Ok(b) => b,
                 Err(_) => return Ok(false),
             };
-            let vk = match Ed448VerifyingKey::from_bytes(&pk_bytes) {
-                Ok(v) => v,
-                Err(_) => return Ok(false),
-            };
             let sig_bytes: [u8; 114] = match signature.try_into() {
                 Ok(b) => b,
+                Err(_) => return Ok(false),
+            };
+            // Strict RFC 8032 §5.2.3: reject non-canonical y >= p = 2^448 - 2^224 - 1,
+            // including any non-zero unused bits 448..454 in byte 56 of A or R.
+            if !is_canonical_ed448_y(&pk_bytes) || !is_canonical_ed448_y(&sig_bytes[..57]) {
+                return Ok(false);
+            }
+            let vk = match Ed448VerifyingKey::from_bytes(&pk_bytes) {
+                Ok(v) => v,
                 Err(_) => return Ok(false),
             };
             let sig = match Ed448Signature::from_bytes(&sig_bytes) {
@@ -262,4 +267,81 @@ fn is_canonical_ed25519_y(encoded: &[u8]) -> bool {
         }
     }
     encoded[0] < 0xed
+}
+
+/// Check that the 455-bit little-endian `y` coordinate in an Ed448 point
+/// encoding is strictly less than `p = 2^448 - 2^224 - 1` (RFC 8032 §5.2.3).
+/// This rejects any non-zero unused bit (bits 448..454 in byte 56) as well as
+/// `y >= p` in bytes 0..56.
+fn is_canonical_ed448_y(encoded: &[u8]) -> bool {
+    if encoded.len() != 57 {
+        return false;
+    }
+    // Bits 448..454 (low 7 bits of byte 56) are unused because p < 2^448;
+    // bit 455 (0x80) is the sign bit of x.
+    if (encoded[56] & 0x7f) != 0 {
+        return false;
+    }
+    // p = 2^448 - 2^224 - 1 in little-endian 56 bytes:
+    // bytes 29..56 are 0xff, byte 28 is 0xfe, bytes 0..28 are 0xff.
+    if encoded[29..56].iter().any(|&b| b < 0xff) {
+        return true;
+    }
+    if encoded[28] != 0xfe {
+        return encoded[28] < 0xfe;
+    }
+    encoded[0..28].iter().any(|&b| b < 0xff)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_canonical_ed448_y;
+
+    fn ed448_p() -> [u8; 57] {
+        let mut p = [0xffu8; 57];
+        p[28] = 0xfe;
+        p[56] = 0x00;
+        p
+    }
+
+    #[test]
+    fn ed448_y_canonical_boundaries() {
+        let p = ed448_p();
+        assert!(!is_canonical_ed448_y(&p));
+
+        // p with sign bit set is still non-canonical
+        let mut p_signed = p;
+        p_signed[56] = 0x80;
+        assert!(!is_canonical_ed448_y(&p_signed));
+
+        // p - 1 (both sign bits) is canonical
+        let mut p_minus_1 = p;
+        p_minus_1[0] = 0xfe;
+        assert!(is_canonical_ed448_y(&p_minus_1));
+        p_minus_1[56] = 0x80;
+        assert!(is_canonical_ed448_y(&p_minus_1));
+
+        // p + 1 is non-canonical
+        let mut p_plus_1 = [0u8; 57];
+        p_plus_1[28..56].fill(0xff);
+        assert!(!is_canonical_ed448_y(&p_plus_1));
+
+        // Any of the 7 unused bits 448..454 set in byte 56 is non-canonical
+        for bit in 0..7 {
+            let mut b = [0u8; 57];
+            b[56] = 1u8 << bit;
+            assert!(!is_canonical_ed448_y(&b), "bit {bit} must be rejected");
+            b[56] |= 0x80;
+            assert!(
+                !is_canonical_ed448_y(&b),
+                "bit {bit} with sign bit must be rejected"
+            );
+        }
+
+        // Zero with or without sign bit has canonical y (< p)
+        let mut zero = [0u8; 57];
+        assert!(is_canonical_ed448_y(&zero));
+        zero[56] = 0x80;
+        assert!(is_canonical_ed448_y(&zero));
+    }
 }

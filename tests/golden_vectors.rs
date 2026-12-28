@@ -472,3 +472,46 @@ fn x509_chain_validation_expiry_and_non_ca_rejection() {
     let ed_chain = CoseCertificateChain::new(vec![ed_meter]).unwrap();
     assert!(ed_chain.validate(&[ed_root], &opts).is_verified());
 }
+
+#[test]
+fn wycheproof_ed448_rejects_nonzero_unused_bits_in_r() {
+    use vanaheimr_cose::eddsa::eddsa_verify;
+
+    // C2SP Wycheproof ed448_test.json: tcId 5 (valid control) and tcId 63-65
+    // (bits 448, 449, 454 set in R[56], violating RFC 8032 section 5.2.3).
+    const PK: &str = "419610a534af127f583b04818cdb7f0ff300b025f2e01682bcae33fd691cee03\
+        9511df0cddc690ee978426e8b38e50ce5af7dcfba50f704c00";
+    const MSG: &str = "313233343030";
+    const VALID_SIG_TC5: &str = "5db94c53101f521f6c1f43b60ea4d7e06fbd49c2e8afaf4fcc289e645e0880a8\
+        7b8e55858df4cf2291a7303ffda446b82a117b4dd408cff28060a05236fc9c16\
+        82b0e55b60a082c9a57bffe61ef4dda5ce65df539805122b3a09a05976d41ad6\
+        8ab52df85428152c57da93531e5d16920e00";
+    const INVALID_SIG_TC63_BIT448: &str = "5db94c53101f521f6c1f43b60ea4d7e06fbd49c2e8afaf4fcc289e645e0880a8\
+        7b8e55858df4cf2291a7303ffda446b82a117b4dd408cff2811adf92201088e0\
+        51ee48b57aecf46edfc68e5baeed5ae4910ba5681d370f75ab593811e18293ef\
+        0808581c254196bcbf2b4c454136a6711b00";
+    const INVALID_SIG_TC64_BIT449: &str = "5db94c53101f521f6c1f43b60ea4d7e06fbd49c2e8afaf4fcc289e645e0880a8\
+        7b8e55858df4cf2291a7303ffda446b82a117b4dd408cff2825e06c3999e8308\
+        be439c40940b0075d3e4f65147c1608cbe6e9c432e33bed6686f9393ae2568f0\
+        ad60febcb4b6179c0d90d034e7c3c4681000";
+    const INVALID_SIG_TC65_BIT454: &str = "5db94c53101f521f6c1f43b60ea4d7e06fbd49c2e8afaf4fcc289e645e0880a8\
+        7b8e55858df4cf2291a7303ffda446b82a117b4dd408cff2c02456bbd141df04\
+        8dbf1843be6d5fef402483314c2af547b361a09f3319489eaede43404df9faf6\
+        34c1298d678b5261c808b0be3726013e3900";
+
+    let pk = unhex(PK);
+    let msg = unhex(MSG);
+
+    // Control: valid signature with sign bit (bit 455) set and unused bits 448..454 zero
+    assert!(eddsa_verify(CoseCurve::Ed448, &unhex(VALID_SIG_TC5), &msg, &pk).unwrap());
+
+    // Refusals: unused bits 448, 449, or 454 set in R[56]
+    assert!(!eddsa_verify(CoseCurve::Ed448, &unhex(INVALID_SIG_TC63_BIT448), &msg, &pk).unwrap());
+    assert!(!eddsa_verify(CoseCurve::Ed448, &unhex(INVALID_SIG_TC64_BIT449), &msg, &pk).unwrap());
+    assert!(!eddsa_verify(CoseCurve::Ed448, &unhex(INVALID_SIG_TC65_BIT454), &msg, &pk).unwrap());
+
+    // Non-canonical unused bit in public key must also be refused
+    let mut bad_pk = pk.clone();
+    bad_pk[56] |= 0x01;
+    assert!(!eddsa_verify(CoseCurve::Ed448, &unhex(VALID_SIG_TC5), &msg, &bad_pk).unwrap());
+}

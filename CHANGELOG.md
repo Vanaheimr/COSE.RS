@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Ed448 verification now enforces RFC 8032 §5.2.3 canonical point encoding
+  (`y < 2^448 - 2^224 - 1`, rejecting non-zero unused bits 448..454 in byte 56
+  of `R` and the public key). Previously `ed448-goldilocks-plus` ignored the
+  seven unused bits in `R`.
 - **Security.** ECDSA and ECDH on `P-256`, `P-384`, `P-521`, `secp256k1`,
   `brainpoolP256r1` and `brainpoolP384r1` now use the RustCrypto crates. The
   previous arithmetic took longer or shorter depending on the private key and
