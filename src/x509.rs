@@ -952,6 +952,15 @@ fn parse_key_usage(value: Asn1Node<'_>, what: &str) -> Result<Vec<bool>> {
     let (unused, bytes) = der_bit_string_raw(outer.read_tag(tag::BIT_STRING)?, &where_str)?;
     outer.expect_end()?;
 
+    // X.690 §11.2.2: a BIT STRING with a NamedBitList must omit trailing zero bits.
+    if let Some(&last) = bytes.last() {
+        if (last & (1u8 << unused)) == 0 {
+            return Err(CoseError::new(format!(
+                "{where_str}: a named DER BIT STRING must omit trailing zero bits"
+            )));
+        }
+    }
+
     let total_bits = bytes.len() * 8 - (unused as usize);
     let mut bits = Vec::with_capacity(total_bits);
     for idx in 0..total_bits {

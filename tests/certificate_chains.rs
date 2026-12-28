@@ -478,3 +478,58 @@ fn can_require_a_protected_certificate() {
         }
     }
 }
+
+#[test]
+fn refuses_key_usage_with_trailing_zero_bits() {
+    let base = unhex(EDWARDS_METER);
+    let needle = unhex("A320301E300C0603551D130101FF04023000300E0603551D0F0101FF040403020780");
+    let pos = base
+        .windows(needle.len())
+        .position(|w| w == needle.as_slice())
+        .expect("keyUsage extension needle not found");
+
+    let with_key_usage = |bit_string_hex: &str| -> Vec<u8> {
+        let replacement = unhex(bit_string_hex);
+        let delta = replacement.len() as isize - 4;
+        let ext_block = unhex(&format!(
+            "A3{:02X}30{:02X}300C0603551D130101FF0402300030{:02X}0603551D0F0101FF04{:02X}{bit_string_hex}",
+            (0x20isize + delta) as u8,
+            (0x1Eisize + delta) as u8,
+            (0x0Eisize + delta) as u8,
+            (0x04isize + delta) as u8,
+        ));
+        let mut out = Vec::with_capacity((base.len() as isize + delta) as usize);
+        out.extend_from_slice(&base[..pos]);
+        out.extend_from_slice(&ext_block);
+        out.extend_from_slice(&base[pos + needle.len()..]);
+
+        let outer_len = ((((out[2] as usize) << 8) | (out[3] as usize)) as isize + delta) as usize;
+        out[2] = ((outer_len >> 8) & 0xFF) as u8;
+        out[3] = (outer_len & 0xFF) as u8;
+        out[6] = ((out[6] as isize + delta) & 0xFF) as u8;
+        out
+    };
+
+    for valid in ["03020780", "03020284", "0303078080", "030100"] {
+        assert!(
+            X509Certificate::parse(&with_key_usage(valid)).is_ok(),
+            "expected valid keyUsage {valid} to parse"
+        );
+    }
+
+    for bad in [
+        "03020680",
+        "03020080",
+        "0303008000",
+        "0303078000",
+        "03020700",
+        "03020000",
+    ] {
+        let err = X509Certificate::parse(&with_key_usage(bad))
+            .expect_err(&format!("expected keyUsage {bad} to be refused"));
+        assert!(
+            err.to_string().contains("trailing zero bits"),
+            "unexpected error for {bad}: {err}"
+        );
+    }
+}

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- A certificate whose `keyUsage` named BIT STRING contains trailing zero bits
+  (such as `03 02 06 80` or `03 03 00 80 00`) is refused, as X.690 section
+  11.2.2 requires.
 - Ed448 verification now enforces RFC 8032 §5.2.3 canonical point encoding
   (`y < 2^448 - 2^224 - 1`, rejecting non-zero unused bits 448..454 in byte 56
   of `R` and the public key). Previously `ed448-goldilocks-plus` ignored the
