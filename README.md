@@ -1,6 +1,6 @@
 # CBOR Object Signing and Encryption (COSE) for Rust
 
-[![CI](https://github.com/Vanaheimr/COSE.RS/actions/workflows/ci.yml/badge.svg)](https://github.com/Vanaheimr/COSE.RS/actions/workflows/ci.yml)
+[![CI](https://github.com/Vanaheimr/COSE.RS/actions/workflows/ci.yml/badge.svg?branch=master&event=push)](https://github.com/Vanaheimr/COSE.RS/actions/workflows/ci.yml)
 [![Nightly](https://github.com/Vanaheimr/COSE.RS/actions/workflows/nightly.yml/badge.svg)](https://github.com/Vanaheimr/COSE.RS/actions/workflows/nightly.yml)
 [![Rust](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
