@@ -1,7 +1,9 @@
 # CBOR Object Signing and Encryption (COSE) for Rust
 
-[![CI](https://github.com/Vanaheimr/COSE.RS/actions/workflows/ci.yml/badge.svg?branch=master&event=push)](https://github.com/Vanaheimr/COSE.RS/actions/workflows/ci.yml)
-[![Nightly](https://github.com/Vanaheimr/COSE.RS/actions/workflows/nightly.yml/badge.svg)](https://github.com/Vanaheimr/COSE.RS/actions/workflows/nightly.yml)
+[![CI](https://github.com/Vanaheimr/COSE.RS/actions/workflows/ci.yml/badge.svg?branch=master&event=push)](https://github.com/Vanaheimr/COSE.RS/actions/workflows/ci.yml?query=branch%3Amaster+event%3Apush)
+[![Nightly](https://github.com/Vanaheimr/COSE.RS/actions/workflows/nightly.yml/badge.svg?branch=master)](https://github.com/Vanaheimr/COSE.RS/actions/workflows/nightly.yml?query=branch%3Amaster)
+[![Conformance CI](https://github.com/Vanaheimr/MCBORConformanceTests/actions/workflows/ci.yml/badge.svg?branch=master&event=push)](https://github.com/Vanaheimr/MCBORConformanceTests/actions/workflows/ci.yml?query=branch%3Amaster+event%3Apush)
+[![Cross-signing](https://img.shields.io/github/actions/workflow/status/Vanaheimr/MCBORConformanceTests/ci.yml?branch=master&event=push&label=cross-signing)](https://github.com/Vanaheimr/MCBORConformanceTests/actions/workflows/ci.yml?query=branch%3Amaster+event%3Apush)
 [![Rust](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
